@@ -302,6 +302,37 @@ const getAllHospitals = async(req,res)=>{
   }
 }
 
+const getAllHospitalSearch = async (req, res) => {
+  try {
+    const { search } = req.query;
+
+    let hospitals;
+
+    if (search && search.trim() !== "") {
+      hospitals = await HospitalModel.find({
+        name: {
+          $regex: `^${search.trim()}`,
+          $options: "i"
+        }
+      });
+    } else {
+      hospitals = await HospitalModel.find();
+    }
+
+    res.status(200).json({
+      success: true,
+      data: hospitals
+    });
+
+  } catch (e) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch hospitals",
+      error: e.message
+    });
+  }
+};
+
 const getHospitalsQuery = async (req, res) => {
     try {
         const { status } = req.query;
@@ -329,16 +360,22 @@ console.log("FILTER:", filter);
 
 const getHospitals = async (req, res) => {
   try {
-    const { state, city, lat, lng, radius = 10 } = req.query;
+    const { state, city, lat, lng, radius = 10,emergency } = req.query;
     // normal filter
     let matchStage = {};
 
-    if (state) {//         regex → case insensitive match// "bhagalpur" == "Bhagalpur"
+    if (state) {          // regex → case insensitive match// "bhagalpur" == "Bhagalpur"
       matchStage.state = { $regex: `^${state}$`, $options: "i" };
     }
 
     if (city) {
       matchStage.city = { $regex: `^${city}$`, $options: "i" };
+    }
+
+    // Emergency hospitals only
+    if (emergency === "true") {
+      matchStage.isActive = true;
+      matchStage.isEmergencyAvailable = true;
     }
 
     let cacheKey = "";
@@ -431,7 +468,6 @@ const getHospitals = async (req, res) => {
     });
   }
 };
-
 
 const getHospitalStates = async (req, res) => {
   try {
@@ -872,7 +908,8 @@ const updateEmergencyStatus = async (req, res) => {
         "COMPLETED"
       ],
 
-      COMPLETED: []
+      COMPLETED: [],
+      CANCELLED: [],
     };
 
 
@@ -967,7 +1004,7 @@ const updateEmergencyStatus = async (req, res) => {
     if (io) {
 
       io.to(
-        `patient:${emergency.patient.toString()}`
+        `patient_${emergency.patient.toString()}`
       ).emit(
         "emergency-status-updated",
         updatedEmergency
@@ -1005,4 +1042,46 @@ const updateEmergencyStatus = async (req, res) => {
 };
 
 
-module.exports= { registerHospital,updateEmergencyStatus,getHospitalPatients,searchHospitalPatients,getHospitalById,updateHospitalProfile,getHospitalProfile, getStats, approveHospital,getAllHospitals,getHospitalsQuery, getHospitals, getHospitalCities, getHospitalStates, getAllPharmacies,updatePharmacyStatus,togglePharmacyActive};
+
+const seeRequestedEmergencyAmbulance = async (req, res) => {
+  try {
+    const hospitalId = req.user.hospitalId;
+
+    if (!hospitalId) {
+      return res.status(400).json({
+        success: false,
+        message: "Hospital not associated with this user",
+      });
+    }
+
+    const emergencies = await EmergencyModel.find({
+      hospital: hospitalId,
+      status: "REQUESTED",
+    })
+      .populate("patient", "name email phone_number")
+      .populate(
+        "hospital",
+        "name phone_number city state location"
+      )
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      count: emergencies.length,
+      emergencies,
+    });
+  } catch (error) {
+    console.error(
+      "SEE REQUESTED EMERGENCY AMBULANCE ERROR:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch requested emergency patients",
+      error: error.message,
+    });
+  }
+};
+
+module.exports= { registerHospital,updateEmergencyStatus,seeRequestedEmergencyAmbulance,getHospitalPatients,getAllHospitalSearch,searchHospitalPatients,getHospitalById,updateHospitalProfile,getHospitalProfile, getStats, approveHospital,getAllHospitals,getHospitalsQuery, getHospitals, getHospitalCities, getHospitalStates, getAllPharmacies,updatePharmacyStatus,togglePharmacyActive};

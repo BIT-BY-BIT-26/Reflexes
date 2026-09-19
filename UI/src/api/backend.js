@@ -194,8 +194,40 @@ export const getPatientHistory = (patientId) => {
   return api.get(`/doctors/patient-history/${patientId}`);
 };
 
+// AI-generated recap of the patient's record. Slow by nature (Gemini call on a
+// cache miss), so it carries its own timeout - axiosInstance sets none globally.
+export const getPatientMedicalSummary = (patientId) => {
+  return api.get(`/doctors/patient-summary/${patientId}`, { timeout: 90000 });
+};
 
 export const getAllHospitals = () => {
   return api.get(`/all-hospitals`);
 };
 
+export const HospitalSearch = (searchTerm) => {
+  return api.get(`/search-hospitals`, {
+    params: {
+      search: searchTerm,
+    },
+  });
+};
+
+
+export const createReferral = (referralData) => {
+  return api.post("/referral/create", referralData);
+};
+
+export const getSharedMedicalData = async (patientId) => {
+  return api.get(`/doctors/patient-history/${patientId}`);
+};
+
+export const getRequestedEmergencies = () => {
+  return api.get("/emergency/requested");
+};
+
+export const updateEmergencyStatus = (emergencyId, status, ambulance) => {
+  return api.patch(`/emergency/${emergencyId}/status`, {
+    status,
+    ...(ambulance && { ambulance }),
+  });
+};
