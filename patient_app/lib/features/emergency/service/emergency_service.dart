@@ -4,60 +4,87 @@ import 'package:patient_app/models/emergency_model.dart';
 import 'package:patient_app/utils/constants.dart';
 
 class EmergencyService {
-  final String token;
+  final String? token;
 
-  EmergencyService({
-    required this.token,
-  });
+  EmergencyService({this.token});
+
+  String _resolveToken(String? t) {
+    final res = t ?? token;
+    if (res == null || res.isEmpty) {
+      throw Exception('Authorization token missing');
+    }
+    return res;
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    if (response.body.isEmpty) return const <String, dynamic>{};
+
+    try {
+      final decoded = jsonDecode(response.body);
+      return decoded is Map<String, dynamic>
+          ? decoded
+          : const <String, dynamic>{};
+    } on FormatException {
+      return const <String, dynamic>{};
+    }
+  }
+
+  String _failure(
+    Map<String, dynamic> data,
+    http.Response response,
+    String fallback,
+  ) {
+    return data["message"] ??
+        data["msg"] ??
+        "$fallback (server returned ${response.statusCode})";
+  }
 
   Future<EmergencyModel> createEmergency({
+    String? token,
+    String? hospitalId,
     required double latitude,
     required double longitude,
     required String reason,
-    String message = '',
+    String message = "",
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/emergency'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'location': {
-          'type': 'Point',
-          'coordinates': [
-            longitude,
-            latitude,
-          ],
-        },
-        'reason': reason,
-        'message': message,
-      }),
-    );
-
-    final data = jsonDecode(response.body);
-
-    if (response.statusCode >= 200 &&
-        response.statusCode < 300) {
-      
-      return EmergencyModel.fromJson(
-        data['emergency'] ?? data['data'] ?? data,
-      );
+    final authToken = _resolveToken(token);
+    final body = <String, dynamic>{
+      "latitude": latitude,
+      "longitude": longitude,
+      "reason": reason,
+      "message": message,
+    };
+    if (hospitalId != null && hospitalId.isNotEmpty) {
+      body["hospitalId"] = hospitalId;
     }
 
-    throw Exception(
-      data['message'] ?? 'Failed to create emergency',
+    final response = await http.post(
+      Uri.parse("$baseUrl/emergency"),
+      headers: {
+        "Authorization": "Bearer $authToken",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode(body),
     );
+
+    final data = _decode(response);
+
+    if (response.statusCode == 201 || response.statusCode == 409 || response.statusCode == 200) {
+      final emergency = data["emergency"] ?? data["data"];
+      if (emergency is Map<String, dynamic>) {
+        return EmergencyModel.fromJson(emergency);
+      }
+    }
+
+    throw Exception(_failure(data, response, "Emergency request failed"));
   }
 
-
-  // Get currently active emergency
-  Future<EmergencyModel?> getActiveEmergency() async {
+  Future<EmergencyModel?> getActiveEmergency([String? token]) async {
+    final authToken = _resolveToken(token);
     final response = await http.get(
-      Uri.parse('$baseUrl/emergency/active'),
+      Uri.parse("$baseUrl/emergency/my/active"),
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+        "Authorization": "Bearer $authToken",
       },
     );
 
@@ -65,55 +92,43 @@ class EmergencyService {
       return null;
     }
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
 
-    if (response.statusCode >= 200 &&
-        response.statusCode < 300) {
-      
-      final emergency =
-          data['emergency'] ?? data['data'];
-
-      if (emergency == null) {
-        return null;
-      }
-
-      return EmergencyModel.fromJson(
-        Map<String, dynamic>.from(emergency),
-      );
+    if (response.statusCode == 200) {
+      final emergency = data["emergency"] ?? data["data"];
+      return emergency is Map<String, dynamic>
+          ? EmergencyModel.fromJson(emergency)
+          : null;
     }
 
     throw Exception(
-      data['message'] ?? 'Failed to fetch emergency',
+      _failure(data, response, "Failed to load emergency status"),
     );
   }
-  
 
-  // Cancel emergency
-  Future<EmergencyModel> cancelEmergency(
-    String emergencyId,
-  ) async {
+  Future<EmergencyModel> cancelEmergency({
+    String? token,
+    required String emergencyId,
+  }) async {
+    final authToken = _resolveToken(token);
     final response = await http.patch(
-      Uri.parse(
-        '$baseUrl/emergency/$emergencyId/cancel',
-      ),
+      Uri.parse("$baseUrl/emergency/$emergencyId/cancel"),
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
+        "Authorization": "Bearer $authToken",
       },
     );
 
-    final data = jsonDecode(response.body);
+    final data = _decode(response);
 
-    if (response.statusCode >= 200 &&
-        response.statusCode < 300) {
-      
-      return EmergencyModel.fromJson(
-        data['emergency'] ?? data['data'] ?? data,
-      );
+    if (response.statusCode == 200) {
+      final emergency = data["emergency"] ?? data["data"];
+      if (emergency is Map<String, dynamic>) {
+        return EmergencyModel.fromJson(emergency);
+      }
     }
 
     throw Exception(
-      data['message'] ?? 'Failed to cancel emergency',
+      _failure(data, response, "Could not cancel the request"),
     );
   }
 }

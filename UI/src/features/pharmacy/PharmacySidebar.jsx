@@ -1,8 +1,5 @@
-
 import React from "react";
-
 import { NavLink } from "react-router-dom";
-
 import {
   LayoutDashboard,
   Pill,
@@ -42,7 +39,6 @@ const PharmacySidebar = () => {
         bg-white text-slate-800
         border-r border-slate-200
         transition-colors duration-300
-
         dark:border-slate-800
         dark:bg-gradient-to-b
         dark:from-[#082957]
@@ -53,7 +49,6 @@ const PharmacySidebar = () => {
       {/* Pharmacy Info */}
       <div className="border-b border-slate-200 px-5 py-5 dark:border-white/10">
         <div className="flex items-center gap-3">
-
           {/* Logo */}
           <div
             className="
@@ -74,7 +69,6 @@ const PharmacySidebar = () => {
             <h2 className="text-[15px] font-bold text-slate-800 dark:text-white">
               Swasth Pharmacy
             </h2>
-
             <p className="text-[11px] text-slate-500 dark:text-slate-300">
               Main Road, Bhagalpur
             </p>
@@ -84,10 +78,8 @@ const PharmacySidebar = () => {
 
       {/* Navigation */}
       <div className="flex h-[calc(100vh-130px)] flex-col">
-
         {/* Scrollable Navigation */}
         <div className="flex-1 overflow-y-auto px-3 py-4">
-
           {/* Dashboard */}
           <NavLink
             to="/pharmacy-dashboard"
@@ -105,7 +97,6 @@ const PharmacySidebar = () => {
             </p>
 
             <div className="space-y-1">
-
               <NavLink
                 to="/pharmacy-dashboard/medicines"
                 className={linkClass}
@@ -137,7 +128,6 @@ const PharmacySidebar = () => {
                 <AlertTriangle size={19} />
                 <span>Stock Alerts</span>
               </NavLink>
-
             </div>
           </div>
 
@@ -148,7 +138,6 @@ const PharmacySidebar = () => {
             </p>
 
             <div className="space-y-1">
-
               <NavLink
                 to="/pharmacy-dashboard/orders"
                 className={linkClass}
@@ -164,7 +153,6 @@ const PharmacySidebar = () => {
                 <FileText size={19} />
                 <span>Prescriptions</span>
               </NavLink>
-
             </div>
           </div>
 
@@ -175,7 +163,6 @@ const PharmacySidebar = () => {
             </p>
 
             <div className="space-y-1">
-
               <NavLink
                 to="/pharmacy-dashboard/profile"
                 className={linkClass}
@@ -199,10 +186,8 @@ const PharmacySidebar = () => {
                 <Settings size={19} />
                 <span>Settings</span>
               </NavLink>
-
             </div>
           </div>
-
         </div>
 
         {/* Logout */}
@@ -214,7 +199,6 @@ const PharmacySidebar = () => {
               bg-slate-100 px-4 py-3
               text-sm font-medium text-slate-700
               transition hover:bg-slate-200
-
               dark:bg-white/5
               dark:text-slate-200
               dark:hover:bg-white/10
@@ -224,11 +208,9 @@ const PharmacySidebar = () => {
             <span>Logout</span>
           </button>
         </div>
-
       </div>
     </aside>
   );
 };
 
 export default PharmacySidebar;
-

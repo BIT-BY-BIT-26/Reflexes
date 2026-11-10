@@ -59,6 +59,10 @@ dependencies:
   carousel_slider: ^5.1.2
   zego_uikit_prebuilt_call: ^4.24.4
   flutter_webrtc: ^1.6.1
+  record: ^7.1.1
+  audioplayers: ^6.8.1
+  path_provider: ^2.1.6
+  http_parser: ^4.1.2
 
 dev_dependencies:
   flutter_test:

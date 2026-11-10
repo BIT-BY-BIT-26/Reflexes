@@ -934,6 +934,7 @@ import { getDoctorStatus } from "../api/backend";
 import socket from "../socket";
 import { useDispatch, useSelector } from "react-redux";
 import { addNotification } from "../redux/slices/notificationSlice";
+import { setOpdStarted, setOpdPaused } from "../redux/slices/opdSlice";
 
 const DoctorDashboard = () => {
   const dispatch = useDispatch();
@@ -973,6 +974,14 @@ const DoctorDashboard = () => {
     try {
       const res = await getDoctorStatus();
       setDoctorStatus(res.data);
+      if (res.data?.data) {
+        if (typeof res.data.data.opdStarted === "boolean") {
+          dispatch(setOpdStarted(res.data.data.opdStarted));
+        }
+        if (typeof res.data.data.opdPaused === "boolean") {
+          dispatch(setOpdPaused(res.data.data.opdPaused));
+        }
+      }
     } catch (error) {
       console.error(error);
     } finally {

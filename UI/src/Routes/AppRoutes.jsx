@@ -19,9 +19,10 @@ import AllDepartments from '../features/Admin/AllDepartments'
 import HospitalLayout from '../pages/HospitalLayout'
 import AddDoctor from '../features/Admin/AddDoctor'
 import AllDoctor from '../features/Admin/AllDoctor'
+import EmergencyRequests from '../features/Admin/EmergencyRequests'
 import Appointment from '../components/Doctors/Appointment'
 import OpdSchedule from '../features/Admin/OpdSchedule'
-import NotificationSection from '../features/doctor/NotificationSection'
+import NotificationSection from '../components/NotificationSection'
 import SignupPharmacy from '../components/Pharmacy/SignupPharmacy'
 import PharmacyDashboard from '../components/Pharmacy/PharmacyDashboard'
 import PharmacyLayout from '../features/pharmacy/PharmacyLayout'
@@ -31,9 +32,25 @@ import PatientProfileAdmin from '../features/Admin/PatientProfileAdmin'
 import PatientProfileDoctor from '../features/doctor/PatientProfileDoctor'
 import PrescriptionOptions from '../features/doctor/PrescritionOptions'
 import PatientHistory from '../features/doctor/PatientHistory'
-import AllHospitals from '../common/AllHospitals'
 import SharedMedicalData from '../features/doctor/SharedMedicalData'
 import VideoCallPage from '../features/doctor/VideoCallPage'
+import DoctorLayout from '../features/doctor/layout/DoctorLayout'
+import AllHospitals from '../common/AllHospitals'
+import PatientSignup from '../pages/Auth/PatientSignup'
+import PatientLayout from '../features/patient/components/layout/Layout'
+import HomePage from '../features/patient/pages/HomePage'
+import HospitalsPage from '../features/patient/pages/HospitalsPage'
+import HospitalDetailPage from '../features/patient/pages/HospitalDetailPage'
+import DepartmentsPage from '../features/patient/pages/DepartmentsPage'
+import DoctorsPage from '../features/patient/pages/DoctorsPage'
+import AppointmentsPage from '../features/patient/pages/AppointmentsPage'
+import QueuePage from '../features/patient/pages/QueuePage'
+import EmergencyPage from '../features/patient/pages/EmergencyPage'
+import PharmacyPage from '../features/patient/pages/PharmacyPage'
+import PharmacyDetailPage from '../features/patient/pages/PharmacyDetailPage'
+import ReportsPage from '../features/patient/pages/ReportsPage'
+import VoiceAssistantPage from '../features/patient/pages/VoiceAssistantPage'
+import ProfilePage from '../features/patient/pages/ProfilePage'
 
 
 const AppRoutes = () => {
@@ -45,6 +62,7 @@ const AppRoutes = () => {
           </PublicRoute>
         } />
         <Route path='/signup' element={<SelectRole />} />
+        <Route path='/signup/patient' element={<PatientSignup />} />
         <Route path='/signup/hospital' element={<HospitalSignup />} />
         <Route
           path="/login"
@@ -74,6 +92,8 @@ const AppRoutes = () => {
           <Route path='doctors/add' element={<AddDoctor />}/>
           <Route path='doctors' element={<AllDoctor />}/>
           <Route path='all-hospitals' element={<AllHospitals />}/>
+          <Route path='notifications' element={<NotificationSection />}/>
+          <Route path='emergencies' element={<EmergencyRequests />}/>
           <Route path='doctor/opd-schedule/:doctorId' element={<OpdSchedule />}/>
           <Route path='patients/:id' element={<PatientProfileAdmin />}/>
           <Route path='patient-report/:id' element={<PatientReport />}/>
@@ -82,13 +102,13 @@ const AppRoutes = () => {
 
 
         <Route path='/doctor-dashboard' element={<ProtectedRoutes allowedRoles={[ROLE.doctor]}>
-          <HospitalLayout />
+          <DoctorLayout />
         </ProtectedRoutes>}>
           
           <Route index element={<DoctorDashboard />} />
           <Route path='appointments' element={<Appointment />} />
           <Route path='notifications' element={<NotificationSection />}/>
-          <Route path='doctor-dashboard/video-call' element={<VideoCallPage />} />
+          <Route path='video-call' element={<VideoCallPage />} />
           <Route path='patients/:id' element={<PatientProfileDoctor />}/>
           <Route path='patients/:id/prescription' element={<PrescriptionOptions />}/>
           <Route path='patients/:id/history' element={<PatientHistory />}/>
@@ -126,6 +146,38 @@ const AppRoutes = () => {
           element={<AddMedicine />}
         />
       </Route>
+
+      <Route
+        path="/patient-dashboard"
+        element={
+          <ProtectedRoutes allowedRoles={[ROLE.patient]}>
+            <PatientLayout />
+          </ProtectedRoutes>
+        }
+      >
+        <Route index element={<HomePage />} />
+        <Route path="hospitals" element={<HospitalsPage />} />
+        <Route path="hospitals/:id" element={<HospitalDetailPage />} />
+        <Route path="hospitals/:hospitalId/departments" element={<DepartmentsPage />} />
+        <Route path="hospitals/:hospitalId/departments/:deptId/doctors" element={<DoctorsPage />} />
+        <Route path="appointments" element={<AppointmentsPage />} />
+        <Route path="queue" element={<QueuePage />} />
+        <Route path="emergency" element={<EmergencyPage />} />
+        <Route path="pharmacy" element={<PharmacyPage />} />
+        <Route path="pharmacy/:id" element={<PharmacyDetailPage />} />
+        <Route path="reports" element={<ReportsPage />} />
+        <Route path="assistant" element={<VoiceAssistantPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+      </Route>
+
+      <Route
+        path="*"
+        element={
+          <PublicRoute>
+            <LandingPage />
+          </PublicRoute>
+        }
+      />
     </Routes>
   )
 }

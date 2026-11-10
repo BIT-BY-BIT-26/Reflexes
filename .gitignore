@@ -1,2 +1,8 @@
 Backend/ml_training/m5_data/*.csv
+Backend.zip
+Backend_backup/
+Patient-website/
+api-vuln-dashboard/
+api_backend/
 patient_app/Pateint_UI/
+*.log

@@ -21,7 +21,7 @@ const doctorRouter = require("./routes/doctor.js");
 const consultationRouter = require("./routes/consultationRoute.js");
 const platformOwnerRoute = require("./routes/platformOwnerRoute.js");
 const reviewRouter = require("./routes/reviewRoute.js");
-const {redisClient} = require("./config/redisClient.js");
+const { redisClient } = require("./config/redisClient.js");
 const medicineRouter = require("./routes/medicine.js");
 const startMedicineExpiryCron = require("./cron/MedicineExpiryCron.js");
 const emergencyRoute = require("./routes/emergencyRoute.js");
@@ -29,6 +29,7 @@ const aiRouter = require("./routes/aiRoute.js");
 
 const referralRoute = require("./routes/referral.js");
 const doctorAnalyticsRouter = require("./routes/doctorAnalytics.js");
+const listEndpoints = require('express-list-endpoints');
 const app = express();
 app.use(express.json());
 app.use(cors());
@@ -67,18 +68,19 @@ app.use("/api/platform", platformOwnerRoute);
 app.use("/api/prescription", prescriptionRoute);
 app.use("/api/departments", departmentRouter);
 app.use("/api/patients", patientRoute);
-app.use('/api/doctors', doctorRouter)
-app.use("/api",appointmentRouter);
-app.use("/api/reports",reportsRoute);
-app.use("/api",reviewRouter);
+app.use('/api/doctors', doctorRouter);
+app.use("/api", appointmentRouter);
+app.use("/api/reports", reportsRoute);
+app.use("/api", reviewRouter);
 app.use("/api/consultation", consultationRouter);
 app.use("/api/pharmacy", pharmacyRouter);
-app.use("/api/medicine",medicineRouter);
-app.use("/api/emergency",emergencyRoute);
+app.use("/api/medicine", medicineRouter);
+app.use("/api/emergency", emergencyRoute);
 app.use("/api/ai", aiRouter);
-app.use("/api/referral",referralRoute)
+app.use("/api/referral", referralRoute);
 app.use("/api/doctor-analytics", doctorAnalyticsRouter);
 
-server.listen(process.env.PORT,'0.0.0.0', () => {
-  console.log(`Listening to port ${process.env.PORT}`);
+const PORT = process.env.PORT || 5000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Listening to port ${PORT}`);
 });

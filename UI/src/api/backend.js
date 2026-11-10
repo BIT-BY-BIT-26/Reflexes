@@ -1,31 +1,4 @@
-// import axios from "axios";
-// const API="http://localhost:3000/api"
-
-// export const platformLogin = (email,password)=>{
-//   return axios.post(`${API}/platform/login`,{
-//     email,password
-//   })
-// }
-
-// export const signup = (email,password)=>{
-//     return axios.post(`${API}/signup`);
-// }
-
-// export const registerHospital = (hospitalData) => {
-//   return axios.post(`${API}/hospitals`, hospitalData);
-// };
-
-// export const loginUser = (data) => {
-//   return axios.post(
-//     `${API}/auth/login`,
-//     data
-//   );
-// };
-
-
-
 import api from "./axiosInstance";
-
 import axios from "axios";
 
 // AI service alag hai — ismein apne backend ka token nahi jaana chahiye
@@ -73,10 +46,8 @@ export const getStats = () =>
 export const DepartmentsDoctorsCount = () =>
   api.get("/departments/doctor-count");
 
-
-export const getDepartmentList = ()=>
+export const getDepartmentList = () =>
   api.get("/departments/list");
-
 
 export const addDepartment = (data) =>
   api.post("/departments", data);
@@ -104,21 +75,22 @@ export const submitProfile = (data) =>
 export const profileCompleted = (data) =>
   api.post("/departments", data);
 
-export const todaysAppointment = ()=>
-  api.get('/appointments/today')
+export const todaysAppointment = (params = {}) =>
+  api.get('/appointments/today', { params });
 
 export const confirmAppointment = (appointmentId) =>
   api.patch(`/appointments/${appointmentId}/confirm`);
 
+export const getConfirmedAppointments = () =>
+  api.get("/appointments/my", {
+    params: {
+      status: "CONFIRMED",
+      appointmentType: "offline",
+    },
+  });
 
-export const getConfirmedAppointments = ()=>
-  api.get("/appointments/my",{
-    params:{
-      status:"CONFIRMED",
-      appointmentType:"offline"
-    }
-  })
-export const startOPD = () => api.patch("/doctors/toggle-opd");
+export const startOPD = (data = { opdStarted: true }) =>
+  api.patch("/doctors/toggle-opd", data);
 
 // ⭐ id ko real param banao (backend ignore karta hai but URL structure follow karo)
 export const startConsultation = () =>
@@ -143,8 +115,7 @@ export const skipPatient = () =>
   api.patch(`/consultation/skip-patient`);
 
 export const getCurrentPatient = () =>
-  api.get(`/consultation/current-patient`); // apna actual route yahan confirm kar lena
-
+  api.get(`/consultation/current-patient`);
 
 export const addMedicine = (data) => {
   return api.post(`/pharmacy/add-medicine`, data);
@@ -212,7 +183,6 @@ export const HospitalSearch = (searchTerm) => {
   });
 };
 
-
 export const createReferral = (referralData) => {
   return api.post("/referral/create", referralData);
 };
@@ -221,8 +191,17 @@ export const getSharedMedicalData = async (patientId) => {
   return api.get(`/doctors/patient-history/${patientId}`);
 };
 
+// ---------------- Emergency ----------------
+
 export const getRequestedEmergencies = () => {
   return api.get("/emergency/requested");
+};
+
+// scope: "active" (the working queue, oldest first), "history", or "all".
+export const getHospitalEmergencies = (scope = "active") => {
+  return api.get("/emergency/hospital", {
+    params: { scope },
+  });
 };
 
 export const updateEmergencyStatus = (emergencyId, status, ambulance) => {

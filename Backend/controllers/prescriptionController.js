@@ -7,7 +7,18 @@ const axios = require("axios");
 
 const createPrescription = async (req, res) => {
   try {
-    const doctorId = req.user.id;
+    const doctor = await docterModel.findOne({
+      userId: req.user.id,
+    });
+
+    if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: "Doctor profile not found",
+      });
+    }
+
+    const doctorId = doctor._id;
 
     const {
       patientId,
@@ -23,16 +34,12 @@ const createPrescription = async (req, res) => {
     const tests = JSON.parse(req.body.tests || "[]");
 
     // Only save Cloudinary URLs
-    const attachments = req.files?.map(file => file.path) || [];
-
-    console.log("Patient ID:", patientId);
-    console.log("Appointment ID:", appointmentId);
-    console.log("Complaints:", complaints);
-    console.log("Diagnosis:", diagnosis);
-    console.log("Medicines:", medicines);
-    console.log("Tests:", tests);
-    console.log("Attachments:", attachments);
-
+    const secureAttachments = req.files?.length
+    ? await Promise.all(
+        req.files.map(file => uploadPrescriptionFile(file))
+      )
+    : [];
+    
     if (!patientId) {
       return res.status(400).json({
         success: false,
@@ -72,7 +79,7 @@ const createPrescription = async (req, res) => {
       medicines,
       tests,
       advice,
-      attachments,
+      secureAttachments,
       followUpDate
     });
 
@@ -155,8 +162,11 @@ const updatePrescription = async (req, res) => {
       ? JSON.parse(tests)
       : prescription.tests;
 
-    const newAttachments =
-      req.files?.map(file => file.path) || [];
+    const newAttachments = req.files?.length
+      ? await Promise.all(
+          req.files.map(file => uploadPrescriptionFile(file))
+        )
+    : [];
 
     prescription.complaints = complaintsData;
     prescription.diagnosis = diagnosisData;
@@ -170,7 +180,7 @@ const updatePrescription = async (req, res) => {
         : prescription.followUpDate;
 
     if (newAttachments.length > 0) {
-      prescription.attachments.push(...newAttachments);
+      prescription.secureAttachments.push(...newAttachments);
     }
 
     await prescription.save();
@@ -190,6 +200,72 @@ const updatePrescription = async (req, res) => {
     });
   }
 };
+
+
+
+
+const getPrescriptionAttachmentUrl = async (req, res) => {
+  try {
+    const { prescriptionId, attachmentIndex } = req.params;
+
+    const prescription = await prescriptionModel.findById(prescriptionId);
+
+    if (!prescription) {
+      return res.status(404).json({
+        success: false,
+        message: "Prescription not found",
+      });
+    }
+
+    const userId = req.user.id;
+
+    const doctor = await docterModel.findOne({ userId });
+
+    // Initially allow the prescription's doctor only.
+    if (
+      !doctor ||
+      prescription.doctorId.toString() !== doctor._id.toString()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to access this attachment",
+      });
+    }
+
+    const index = Number(attachmentIndex);
+
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= prescription.secureAttachments.length
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Attachment not found",
+      });
+    }
+
+    const file = prescription.secureAttachments[index];
+
+    const signedUrl = getPrescriptionSignedUrl(file);
+
+    return res.status(200).json({
+      success: true,
+      url: signedUrl,
+      expiresInSeconds: 300,
+    });
+
+  } catch (error) {
+    console.error("Attachment URL Error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate attachment URL",
+    });
+  }
+};
+
+
 
 
 const getPatientPrescriptionsForDoctor = async (req, res) => {
@@ -618,4 +694,4 @@ const PrescriptionDescriptionParse = async (req, res) => {
   }
 };
 
-module.exports={ocrPrescription,PrescriptionDescriptionParse,createPrescription,updatePrescription,getPrescriptionById,getPatientPrescriptionsForDoctor,getPrescriptionByAppointment};
+module.exports={ocrPrescription,PrescriptionDescriptionParse,getPrescriptionAttachmentUrl,createPrescription,updatePrescription,getPrescriptionById,getPatientPrescriptionsForDoctor,getPrescriptionByAppointment};

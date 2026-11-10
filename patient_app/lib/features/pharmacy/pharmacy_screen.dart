@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:patient_app/features/pharmacy/medicine_screen.dart';
-import 'package:patient_app/features/pharmacy/pharmacy_provider.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:patient_app/features/pharmacy/pharmacy_detail_screen.dart';
+import 'package:patient_app/features/pharmacy/provider/pharmacy_provider.dart';
 import 'package:patient_app/models/pharmacy_model.dart';
+import 'package:patient_app/utils/constants.dart';
 import 'package:provider/provider.dart';
 
+/// Nearby pharmacies, sorted by distance.
+///
+/// Backed by `GET /api/pharmacy/nearby`, which only returns pharmacies a
+/// hospital admin has APPROVED - a freshly signed-up shop stays PENDING and
+/// will not show up here.
 class PharmacyScreen extends StatefulWidget {
   const PharmacyScreen({super.key});
+
+  static Route<void> route() {
+    return MaterialPageRoute(builder: (_) => const PharmacyScreen());
+  }
 
   @override
   State<PharmacyScreen> createState() => _PharmacyScreenState();
@@ -18,508 +30,242 @@ class _PharmacyScreenState extends State<PharmacyScreen> {
 
     Future.microtask(() {
       if (!mounted) return;
-
-      context.read<PharmacyProvider>().fetchPharmacies();
+      context.read<PharmacyProvider>().fetchNearbyPharmacies();
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<PharmacyProvider>();
+
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text(
-          "Pharmacies",
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-          ),
+        backgroundColor: AppColors.background,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        title: Text(
+          "Nearest Pharmacies",
+          style: GoogleFonts.inter(color: Colors.white, fontSize: 18),
         ),
-        centerTitle: false,
       ),
-
-      body: Consumer<PharmacyProvider>(
-        builder: (context, provider, child) {
-          // =========================
-          // LOADING
-          // =========================
-
-          if (provider.isLoading &&
-              provider.pharmacies.isEmpty) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          // =========================
-          // ERROR
-          // =========================
-
-          if (provider.error != null &&
-              provider.pharmacies.isEmpty) {
-            return _ErrorView(
-              message: provider.error!,
-              onRetry: () {
-                provider.fetchPharmacies();
-              },
-            );
-          }
-
-          // =========================
-          // EMPTY
-          // =========================
-
-          if (provider.pharmacies.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: provider.refresh,
-              child: ListView(
-                physics:
-                    const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 180),
-
-                  Icon(
-                    Icons.local_pharmacy_outlined,
-                    size: 70,
-                    color: Colors.grey,
-                  ),
-
-                  SizedBox(height: 16),
-
-                  Center(
-                    child: Text(
-                      "No pharmacies available",
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-
-                  SizedBox(height: 8),
-
-                  Center(
-                    child: Text(
-                      "Please check again later.",
-                      style: TextStyle(
-                        color: Colors.grey,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          // =========================
-          // PHARMACY LIST
-          // =========================
-
-          return RefreshIndicator(
-            onRefresh: provider.refresh,
-
-            child: ListView.builder(
-              physics:
-                  const AlwaysScrollableScrollPhysics(),
-
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                24,
-              ),
-
-              itemCount:
-                  provider.pharmacies.length,
-
-              itemBuilder: (context, index) {
-                final Pharmacy pharmacy =
-                    provider.pharmacies[index];
-
-                return PharmacyCard(
-                  pharmacy: pharmacy,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            PharmacyMedicinesScreen(
-                          pharmacy: pharmacy,
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          );
-        },
+      body: RefreshIndicator(
+        color: AppColors.primaryBlue,
+        backgroundColor: AppColors.card,
+        onRefresh: () => provider.fetchNearbyPharmacies(force: true),
+        child: _buildBody(provider),
       ),
     );
   }
-}
 
+  Widget _buildBody(PharmacyProvider provider) {
+    if (provider.loading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primaryBlue),
+      );
+    }
 
-// ======================================================
-// PHARMACY CARD
-// ======================================================
+    if (provider.error != null) {
+      return _buildMessage(
+        icon: FontAwesomeIcons.locationCrosshairs,
+        title: "Could not find pharmacies",
+        subtitle: provider.error!,
+        actionLabel: "Try again",
+        onAction: () => provider.fetchNearbyPharmacies(force: true),
+      );
+    }
 
-class PharmacyCard extends StatelessWidget {
-  final Pharmacy pharmacy;
-  final VoidCallback onTap;
+    if (provider.nearbyPharmacies.isEmpty) {
+      return _buildMessage(
+        icon: FontAwesomeIcons.pills,
+        title: "No pharmacies found",
+        subtitle:
+            "No approved pharmacy has registered yet. Pull down to refresh.",
+        actionLabel: "Refresh",
+        onAction: () => provider.fetchNearbyPharmacies(force: true),
+      );
+    }
 
-  const PharmacyCard({
-    super.key,
-    required this.pharmacy,
-    required this.onTap,
-  });
+    final pharmacies = provider.nearbyPharmacies;
 
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      elevation: 1.5,
-      margin: const EdgeInsets.only(bottom: 14),
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: pharmacies.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        return _PharmacyCard(pharmacy: pharmacies[index]);
+      },
+    );
+  }
 
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-
-      child: InkWell(
-        onTap: onTap,
-
-        borderRadius:
-            BorderRadius.circular(16),
-
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-
-          child: Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
-
-            children: [
-
-              // ==========================
-              // TOP SECTION
-              // ==========================
-
-              Row(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-
-                children: [
-
-                  // Pharmacy icon
-                  Container(
-                    height: 54,
-                    width: 54,
-
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary
-                          .withOpacity(0.10),
-
-                      borderRadius:
-                          BorderRadius.circular(14),
-                    ),
-
-                    child: Icon(
-                      Icons.local_pharmacy_rounded,
-                      size: 30,
-
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary,
-                    ),
-                  ),
-
-                  const SizedBox(width: 14),
-
-                  // Name + owner
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
-
-                      children: [
-
-                        Text(
-                          pharmacy.shopName,
-                          maxLines: 1,
-                          overflow:
-                              TextOverflow.ellipsis,
-
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight:
-                                FontWeight.w700,
-                          ),
-                        ),
-
-                        const SizedBox(height: 5),
-
-                        if (pharmacy.ownerName
-                            .isNotEmpty)
-                          Text(
-                            "Owner: ${pharmacy.ownerName}",
-                            maxLines: 1,
-                            overflow:
-                                TextOverflow.ellipsis,
-
-                            style: TextStyle(
-                              fontSize: 13,
-                              color:
-                                  Colors.grey[600],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(width: 8),
-
-                  const Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 17,
-                    color: Colors.grey,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-
-              // ==========================
-              // ADDRESS
-              // ==========================
-
-              Row(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-
-                children: [
-
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 20,
-                  ),
-
-                  const SizedBox(width: 8),
-
-                  Expanded(
-                    child: Text(
-                      _getAddress(pharmacy),
-
-                      maxLines: 2,
-                      overflow:
-                          TextOverflow.ellipsis,
-
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[700],
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              // ==========================
-              // PHONE
-              // ==========================
-
-              if (pharmacy.phone.isNotEmpty)
-                Row(
+  /// Empty / error state. Wrapped in a scroll view so pull-to-refresh still
+  /// works when there is no list to drag on.
+  Widget _buildMessage({
+    required FaIconData icon,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required VoidCallback onAction,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-
-                    const Icon(
-                      Icons.phone_outlined,
-                      size: 19,
-                    ),
-
-                    const SizedBox(width: 8),
-
+                    FaIcon(icon, color: AppColors.grey, size: 40),
+                    const SizedBox(height: 16),
                     Text(
-                      pharmacy.phone,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[700],
+                      title,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.inter(
+                        color: Colors.white,
+                        fontSize: 16,
                       ),
                     ),
-                  ],
-                ),
-
-              const SizedBox(height: 16),
-
-              // ==========================
-              // BOTTOM SECTION
-              // ==========================
-
-              Container(
-                width: double.infinity,
-
-                padding:
-                    const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withOpacity(0.06),
-
-                  borderRadius:
-                      BorderRadius.circular(10),
-                ),
-
-                child: Row(
-                  children: [
-
-                    Icon(
-                      Icons.medication_outlined,
-                      size: 19,
-
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary,
+                    const SizedBox(height: 8),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.grey, fontSize: 12),
                     ),
-
-                    const SizedBox(width: 8),
-
-                    Expanded(
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue,
+                      ),
+                      onPressed: onAction,
                       child: Text(
-                        "View available medicines",
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight:
-                              FontWeight.w600,
-
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary,
-                        ),
+                        actionLabel,
+                        style: const TextStyle(color: Colors.white),
                       ),
-                    ),
-
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 21,
-
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary,
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
-  }
-
-  String _getAddress(Pharmacy pharmacy) {
-    final parts = <String>[];
-
-    if (pharmacy.address.isNotEmpty) {
-      parts.add(pharmacy.address);
-    }
-
-    if (pharmacy.city.isNotEmpty) {
-      parts.add(pharmacy.city);
-    }
-
-    if (pharmacy.state.isNotEmpty) {
-      parts.add(pharmacy.state);
-    }
-
-    if (pharmacy.pincode.isNotEmpty) {
-      parts.add(pharmacy.pincode);
-    }
-
-    return parts.join(", ");
   }
 }
 
+class _PharmacyCard extends StatelessWidget {
+  final Pharmacy pharmacy;
 
-// ======================================================
-// ERROR VIEW
-// ======================================================
-
-class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _ErrorView({
-    required this.message,
-    required this.onRetry,
-  });
+  const _PharmacyCard({required this.pharmacy});
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-
-        child: Column(
-          mainAxisAlignment:
-              MainAxisAlignment.center,
-
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () {
+        Navigator.push(context, PharmacyDetailScreen.route(pharmacy));
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
           children: [
-
             Container(
-              height: 70,
-              width: 70,
-
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.08),
-                shape: BoxShape.circle,
+                color: AppColors.primaryBlue.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(10),
               ),
-
-              child: const Icon(
-                Icons.error_outline_rounded,
-                color: Colors.red,
-                size: 36,
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            const Text(
-              "Something went wrong",
-              textAlign: TextAlign.center,
-
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
+              child: const Center(
+                child: FaIcon(
+                  FontAwesomeIcons.prescriptionBottleMedical,
+                  color: AppColors.accentBlue,
+                  size: 18,
+                ),
               ),
             ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              message,
-              textAlign: TextAlign.center,
-
-              style: TextStyle(
-                color: Colors.grey[600],
-                fontSize: 14,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pharmacy.shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    pharmacy.shortAddress,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.grey, fontSize: 11),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (pharmacy.distanceKm != null) ...[
+                        const FaIcon(
+                          FontAwesomeIcons.locationDot,
+                          size: 10,
+                          color: AppColors.grey,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          "${pharmacy.distanceKm!.toStringAsFixed(1)} km away",
+                          style: TextStyle(
+                            color: AppColors.grey,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (pharmacy.isActive
+                                  ? AppColors.success
+                                  : AppColors.grey)
+                              .withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          pharmacy.isActive ? "Open" : "Closed",
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: pharmacy.isActive
+                                ? AppColors.success
+                                : AppColors.grey,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-
-            const SizedBox(height: 20),
-
-            ElevatedButton.icon(
-              onPressed: onRetry,
-
-              icon: const Icon(
-                Icons.refresh_rounded,
-              ),
-
-              label: const Text("Retry"),
+            const Icon(
+              Icons.chevron_right,
+              color: AppColors.grey,
+              size: 20,
             ),
           ],
         ),
@@ -527,4 +273,3 @@ class _ErrorView extends StatelessWidget {
     );
   }
 }
-

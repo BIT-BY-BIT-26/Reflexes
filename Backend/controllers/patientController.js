@@ -11,6 +11,14 @@ const cloudinary  = require("../config/cloudinary");
 const HospitalModel = require("../models/HospitalModel");
 const EmergencyModel = require("../models/EmergencyModel");
 
+// Lifecycle rules (which statuses are ongoing, how far the patient may cancel)
+// live in config/emergencyStatus.js so this controller and the hospital-side
+// status endpoint cannot drift apart.
+const {
+  ACTIVE_EMERGENCY_STATUSES,
+  CANCELLABLE_EMERGENCY_STATUSES,
+} = require("../config/emergencyStatus");
+
 const registerPatient = async (req, res) => {
   try {
     const { name, email, password, bloodGroup,dob, gender } = req.body;
@@ -619,14 +627,7 @@ const createEmergency = async (req, res) => {
       patient: patientId,
 
       status: {
-        $in: [
-          "REQUESTED",
-          "ACKNOWLEDGED",
-          "AMBULANCE_ASSIGNED",
-          "ON_THE_WAY",
-          "ARRIVED",
-          "PATIENT_PICKED",
-        ],
+        $in: ACTIVE_EMERGENCY_STATUSES,
       },
     });
 
@@ -721,49 +722,44 @@ const createEmergency = async (req, res) => {
   }
 };
 
-const getActiveEmergency = async (req, res) => {
+const getMyActiveEmergency = async (req, res) => {
   try {
-    const patientId = req.user._id;
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
 
+    // NOTE: Emergency.patient refs User, not Patient.
     const emergency = await EmergencyModel.findOne({
-      patient: patientId,
-
+      patient: req.user._id,
       status: {
-        $in: [
-          "REQUESTED",
-          "ACKNOWLEDGED",
-          "AMBULANCE_ASSIGNED",
-          "ON_THE_WAY",
-          "ARRIVED",
-          "PATIENT_PICKED",
-        ],
+        $in: ACTIVE_EMERGENCY_STATUSES,
       },
     })
-      .populate(
-        "hospital",
-        "name phone_number city state location"
-      )
+      .sort({ createdAt: -1 })
       .populate(
         "patient",
         "name email phone_number"
       )
       .populate(
-        "acknowledgedBy",
-        "name email phone_number role"
+        "hospital",
+        "name phone_number city state location"
       )
       .populate(
         "assignedBy",
+        "name email phone_number role"
+      )
+      .populate(
+        "acknowledgedBy",
         "name email phone_number role"
       );
 
     return res.status(200).json({
       success: true,
-
-      // Agar active emergency nahi hai
-      // to null return hoga
       emergency: emergency || null,
     });
-
   } catch (error) {
     console.error(
       "GET ACTIVE EMERGENCY ERROR:",
@@ -773,9 +769,12 @@ const getActiveEmergency = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to fetch active emergency",
+      error: error.message,
     });
   }
 };
+
+const getActiveEmergency = getMyActiveEmergency;
 
 
 const getEmergencyById = async (req, res) => {
@@ -839,7 +838,8 @@ const getEmergencyById = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch emergency",
+      message: "Failed to fetch emergency status",
+      error: error.message,
     });
   }
 };
@@ -849,161 +849,111 @@ const cancelEmergency = async (req, res) => {
   try {
     const io = req.app.get("io");
 
-    const { emergencyId } = req.params;
+    // -----------------------------------------
+    // 1. CHECK AUTHENTICATED USER
+    // -----------------------------------------
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
 
     const patientId = req.user._id;
+    const { emergencyId } = req.params;
 
+    // -----------------------------------------
+    // 2. CLAIM THE CANCELLATION
+    // -----------------------------------------
+    const cancelled = await EmergencyModel.findOneAndUpdate(
+      {
+        _id: emergencyId,
+        patient: patientId,
+        status: {
+          $in: CANCELLABLE_EMERGENCY_STATUSES,
+        },
+      },
+      {
+        $set: {
+          status: "CANCELLED",
+          cancelledAt: new Date(),
+        },
+      },
+      { new: true }
+    )
+      .populate("patient", "name email phone_number")
+      .populate("hospital", "name phone_number city state location")
+      .populate("assignedBy", "name email phone_number role")
+      .populate("acknowledgedBy", "name email phone_number role");
 
-    // =====================================================
-    // FIND EMERGENCY
-    // =====================================================
+    // -----------------------------------------
+    // 3. NOTHING CLAIMED - WORK OUT WHY
+    // -----------------------------------------
+    if (!cancelled) {
+      const existing = await EmergencyModel.findById(emergencyId);
 
-    const emergency =
-      await EmergencyModel.findById(emergencyId);
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: "Emergency not found",
+        });
+      }
 
-    if (!emergency) {
-      return res.status(404).json({
+      if (existing.patient.toString() !== patientId.toString()) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized to cancel this emergency",
+        });
+      }
+
+      return res.status(409).json({
         success: false,
-        message: "Emergency request not found",
+        message: `This request can no longer be cancelled (${existing.status}). Please contact the hospital.`,
+        emergency: existing,
       });
     }
 
-
-    // =====================================================
-    // CHECK OWNERSHIP
-    // =====================================================
-
-    if (
-      emergency.patient.toString() !==
-      patientId.toString()
-    ) {
-      return res.status(403).json({
-        success: false,
-        message:
-          "You are not allowed to cancel this emergency",
-      });
-    }
-
-
-    // =====================================================
-    // ALREADY COMPLETED
-    // =====================================================
-
-    if (emergency.status === "COMPLETED") {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Completed emergency cannot be cancelled",
-      });
-    }
-
-
-    // =====================================================
-    // ALREADY CANCELLED
-    // =====================================================
-
-    if (emergency.status === "CANCELLED") {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Emergency is already cancelled",
-      });
-    }
-
-
-    // =====================================================
-    // AMBULANCE PROCESS ALREADY STARTED
-    // =====================================================
-
-    if (
-      emergency.status === "AMBULANCE_ASSIGNED" ||
-      emergency.status === "ON_THE_WAY" ||
-      emergency.status === "ARRIVED" ||
-      emergency.status === "PATIENT_PICKED"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Ambulance process has already started. Please contact the hospital.",
-      });
-    }
-
-
-    // =====================================================
-    // CANCEL
-    // =====================================================
-
-    emergency.status = "CANCELLED";
-
-    emergency.cancelledAt = new Date();
-
-    emergency.cancelledBy = patientId;
-
-
-    await emergency.save();
-
-
-    // =====================================================
-    // POPULATE UPDATED EMERGENCY
-    // =====================================================
-
-    const populatedEmergency =
-      await EmergencyModel.findById(
-        emergency._id
-      )
-        .populate(
-          "patient",
-          "name email phone_number"
-        )
-        .populate(
-          "hospital",
-          "name phone_number city state location"
-        )
-        .populate(
-          "cancelledBy",
-          "name email phone_number role"
-        );
-
-
-    // =====================================================
-    // SOCKET → HOSPITAL
-    // =====================================================
-
+    // -----------------------------------------
+    // 4. TELL THE HOSPITAL
+    // -----------------------------------------
     if (io) {
-      io.to(
-        `hospital_${emergency.hospital.toString()}`
-      ).emit(
+      io.to(`hospital:${cancelled.hospital._id}`).emit(
         "emergency-cancelled",
-        populatedEmergency
+        cancelled
       );
     }
 
-
-    // =====================================================
-    // RESPONSE
-    // =====================================================
-
+    // -----------------------------------------
+    // 5. RESPONSE
+    // -----------------------------------------
     return res.status(200).json({
       success: true,
-      message:
-        "Emergency request cancelled",
-      emergency: populatedEmergency,
+      message: "Emergency request cancelled",
+      emergency: cancelled,
     });
-
   } catch (error) {
-    console.error(
-      "CANCEL EMERGENCY ERROR:",
-      error
-    );
-
+    console.error("CANCEL EMERGENCY ERROR:", error);
     return res.status(500).json({
       success: false,
-      message:
-        "Failed to cancel emergency",
+      message: "Failed to cancel emergency request",
       error: error.message,
     });
   }
 };
 
-
-module.exports = {registerPatient,getActiveQueueStatus,getMyProfile,createWalkInPatient,getPatientAppointments,getPatientProfile ,getPatientReportForDoctor, updatePatientProfile,getMyReports,createEmergency,getActiveEmergency,getEmergencyById,cancelEmergency};
+module.exports = {
+  registerPatient,
+  getActiveQueueStatus,
+  getMyProfile,
+  createWalkInPatient,
+  getPatientAppointments,
+  getPatientProfile,
+  getPatientReportForDoctor,
+  updatePatientProfile,
+  getMyReports,
+  createEmergency,
+  getMyActiveEmergency,
+  getActiveEmergency,
+  getEmergencyById,
+  cancelEmergency
+};

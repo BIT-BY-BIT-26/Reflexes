@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const userModel = require("./models/userModel");
 const docterModel = require("./models/docterModel");
+const patientModel = require("./models/patientModel");
 const dotenv = require("dotenv");
 
 dotenv.config();
@@ -8,67 +9,69 @@ dotenv.config();
 module.exports = (io, onlineDoctors, onlinePatients) => {
 
   // 🔐 Socket authentication
-io.use(async (socket, next) => {
-  try {
-    console.log("\n========== SOCKET AUTH ==========");
+  io.use(async (socket, next) => {
+    try {
+      console.log("\n========== SOCKET AUTH ==========");
 
-    const token = socket.handshake.auth?.token;
+      const token = socket.handshake.auth?.token;
 
-    console.log("Token exists:", !!token);
+      console.log("Token exists:", !!token);
 
-    if (!token) {
-      console.log("❌ TOKEN MISSING");
-      return next(new Error("Authentication token missing"));
+      if (!token) {
+        console.log("❌ TOKEN MISSING");
+        return next(new Error("Authentication token missing"));
+      }
+
+      const decoded = jwt.verify(
+        token,
+        process.env.JWT_SECRET
+      );
+
+      console.log("Decoded JWT:", decoded);
+
+      const user = await userModel.findById(decoded.id);
+
+      console.log("User found:", !!user);
+
+      if (!user) {
+        console.log("❌ USER NOT FOUND");
+        return next(new Error("User not found"));
+      }
+
+      socket.user = user;
+
+      console.log("✅ Socket authenticated:", user._id);
+      console.log("Role:", user.role);
+      console.log("Hospital:", user.hospitalId);
+
+      if (
+        user.role === "HOSPITAL_ADMIN" &&
+        user.hospitalId
+      ) {
+        const room = `hospital_${user.hospitalId.toString()}`;
+
+        socket.join(room);
+
+        console.log("🏥 Hospital room joined:", room);
+      }
+
+      console.log("========== AUTH SUCCESS ==========\n");
+
+      next();
+
+    } catch (error) {
+
+      console.error("❌❌ SOCKET AUTH ERROR:");
+      console.error(error);
+      console.error("Message:", error.message);
+
+      next(new Error(error.message));
     }
+  });
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
-
-    console.log("Decoded JWT:", decoded);
-
-    const user = await userModel.findById(decoded.id);
-
-    console.log("User found:", !!user);
-
-    if (!user) {
-      console.log("❌ USER NOT FOUND");
-      return next(new Error("User not found"));
-    }
-
-    socket.user = user;
-
-    console.log("✅ Socket authenticated:", user._id);
-    console.log("Role:", user.role);
-    console.log("Hospital:", user.hospitalId);
-
-    if (
-      user.role === "HOSPITAL_ADMIN" &&
-      user.hospitalId
-    ) {
-      const room = `hospital_${user.hospitalId.toString()}`;
-
-      socket.join(room);
-
-      console.log("🏥 Hospital room joined:", room);
-    }
-
-    console.log("========== AUTH SUCCESS ==========\n");
-
-    next();
-
-  } catch (error) {
-
-    console.error("❌❌ SOCKET AUTH ERROR:");
-    console.error(error);
-    console.error("Message:", error.message);
-
-    next(new Error(error.message));
-  }
-});
   // Connection
-  io.on("connection", (socket) => {
+  io.on("connection", async (socket) => {
+
     console.log("🟢 Connected:", socket.id);
     console.log("Socket user:", socket.user._id);
     console.log("Socket role:", socket.user.role);
@@ -78,6 +81,38 @@ io.use(async (socket, next) => {
           onlineDoctors: Array.from(onlineDoctors.keys()),
       });
     }
+
+    // Hospital admins own the `hospital:<id>` room that
+    // patientController.createEmergency / cancelEmergency and
+    // hospitalController.updateEmergencyStatus already emit into.
+    if (socket.user.role === "HOSPITAL_ADMIN" && socket.user.hospitalId) {
+      socket.join(`hospital:${socket.user.hospitalId}`);
+      console.log("Hospital admin joined room:", `hospital:${socket.user.hospitalId}`);
+    }
+
+    // Patients own `patient_<id>`
+    if (socket.user.role === "PATIENT") {
+      socket.join(`patient_${socket.user._id}`);
+
+      const patientProfile = await patientModel
+        .findOne({ userId: socket.user._id })
+        .select("_id");
+
+      if (patientProfile) {
+        const patientId = patientProfile._id.toString();
+        socket.patientId = patientId;
+        socket.join(`patient_${patientId}`);
+        onlinePatients.set(patientId, socket.id);
+
+        io.emit("patient-online", {
+          patientId,
+          socketId: socket.id,
+        });
+      }
+
+      console.log("Patient joined rooms:", `patient_${socket.user._id}`, socket.patientId ? `patient_${socket.patientId}` : "(no profile)");
+    }
+
     // TEMPORARY — later remove doctorId from client
     socket.on("joinDoctor", async (doctorId) => {
       onlineDoctors.set(doctorId, socket.id);
@@ -88,18 +123,19 @@ io.use(async (socket, next) => {
       console.log("Doctor online:", doctorId);
     });
 
+    socket.on("patient-join", (payload) => {
+      const pid = socket.patientId || payload?.patientId;
+      if (!pid) return;
 
-    // Patient
-    socket.on("patient-join", ({ patientId }) => {
-      onlinePatients.set(patientId, socket.id);
-      socket.join(`patient_${patientId}`);
-      console.log("Patient connected:", patientId);
-      console.log("Patient socket ID:", socket.id);
-      // Doctor ko patient ka socket ID bhejna
+      onlinePatients.set(pid, socket.id);
+      socket.join(`patient_${pid}`);
+
       io.emit("patient-online", {
-        patientId,
+        patientId: pid,
         socketId: socket.id,
       });
+
+      console.log("Patient announced:", pid, "Socket ID:", socket.id);
     });
 
     // Disconnect
@@ -120,10 +156,8 @@ io.use(async (socket, next) => {
               opdPaused: false
             }
           );
-
         }
       }
-
 
       for (const [patientId, socketId] of onlinePatients.entries()) {
         if (socketId === socket.id) {
@@ -133,6 +167,7 @@ io.use(async (socket, next) => {
       }
       console.log("🔴 Disconnected:", socket.id);
     });
+
     socket.on("call-user", ({ targetSocketId, offer }) => {
       console.log("📞 Call request");
       console.log("From:", socket.id);

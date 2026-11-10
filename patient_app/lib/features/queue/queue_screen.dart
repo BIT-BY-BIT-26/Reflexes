@@ -4,7 +4,6 @@ import 'package:patient_app/features/queue/provider/queue_provider.dart';
 import 'package:patient_app/features/teleconsultation/videocall_screen.dart';
 import 'package:patient_app/features/video_call.dart';
 import 'package:patient_app/socket.dart';
-import 'package:patient_app/utils/constants.dart';
 import 'package:provider/provider.dart';
 
 class QueueScreen extends StatefulWidget {
@@ -117,78 +116,76 @@ void initState() {
       return;
     }
 
-    // 👇 Patient ID
-    final patientId = authProvider.patientId;
-
-    if (patientId == null) {
-      print("❌ Patient ID is null");
-      return;
-    }
-
-    _connectPatientSocket(
-      patientId,
-      token,
-    );
+    _connectSocket(queue.doctorId ?? "");
   });
 }
 
-void _connectPatientSocket(
-  String patientId,
-  String token,
+void _connectSocket(
+  String doctorId,
 ) {
-  socketService = SocketService();
-
-  socketService!.connectPatient(
-    baseUrl: socketUrl,
-    token: token,
-    patientId: patientId,
-
-    onQueueUpdate: (data) {
-      final queueProvider = Provider.of<QueueProvider>(
-        context,
-        listen: false,
-      );
-
-      final currentToken = data["currentToken"];
-
-      if (currentToken != null) {
-        queueProvider.updateCurrentToken(currentToken);
-      }
-    },
-
-    onPaused: (data) {
-      Provider.of<QueueProvider>(
-        context,
-        listen: false,
-      ).pauseQueue();
-    },
-    onIncomingCall: (data) {
-    _showIncomingCallDialog(data);
-  },
-
-    onResumed: (data) {
-      final queueProvider = Provider.of<QueueProvider>(
-        context,
-        listen: false,
-      );
-
-      final currentToken = data["currentToken"] ?? 0;
-
-      queueProvider.resumeQueue(currentToken);
-    },
-
-    onStopped: (data) {
-      Provider.of<QueueProvider>(
-        context,
-        listen: false,
-      ).stopQueue();
-    },
+  final authProvider = Provider.of<AuthProvider>(
+    context,
+    listen: false,
   );
+
+  final token = authProvider.token;
+  if (token == null) return;
+
+  socketService = SocketService();
+  socketService!.connect(token);
+
+  socketService!.on("queueUpdated", (data) {
+    final queueProvider = Provider.of<QueueProvider>(
+      context,
+      listen: false,
+    );
+
+    final currentToken = data["currentToken"];
+    if (currentToken != null) {
+      queueProvider.updateCurrentToken(currentToken);
+    }
+  });
+
+  socketService!.on("opdPaused", (_) {
+    Provider.of<QueueProvider>(
+      context,
+      listen: false,
+    ).pauseQueue();
+  });
+
+  socketService!.on("opdResumed", (data) {
+    final queueProvider = Provider.of<QueueProvider>(
+      context,
+      listen: false,
+    );
+
+    final currentToken = data["currentToken"] ?? 0;
+    queueProvider.resumeQueue(currentToken);
+  });
+
+  socketService!.on("opdStopped", (_) {
+    Provider.of<QueueProvider>(
+      context,
+      listen: false,
+    ).stopQueue();
+  });
+
+  socketService!.on("incoming-call", (data) {
+    _showIncomingCallDialog(data);
+  });
+
+  if (doctorId.isNotEmpty) {
+    socketService!.joinDoctor(doctorId);
+  }
 }
-  
+
   @override
   void dispose() {
-    socketService?.disconnect();
+    socketService?.off("queueUpdated");
+    socketService?.off("opdPaused");
+    socketService?.off("opdResumed");
+    socketService?.off("opdStopped");
+    socketService?.off("incoming-call");
     super.dispose();
   }
 

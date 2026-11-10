@@ -1,21 +1,100 @@
+import 'package:patient_app/utils/constants.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 
+/// The app's single Socket.IO connection.
 class SocketService {
-  // =========================================================
-  // SINGLETON
-  // =========================================================
-
   static final SocketService _instance = SocketService._internal();
 
   factory SocketService() => _instance;
 
   SocketService._internal();
 
-  IO.Socket? socket;
+  IO.Socket? _socket;
 
-  // =========================================================
-  // DOCTOR SOCKET
-  // =========================================================
+  IO.Socket? get socket => _socket;
+  set socket(IO.Socket? s) => _socket = s;
+
+  String? _token;
+
+  final Map<String, Map<Function, dynamic Function(dynamic)>> _handlers = {};
+
+  bool get isConnected => _socket?.connected ?? false;
+
+  /// Opens the shared authenticated connection. Safe to call from several
+  /// screens - it is a no-op once connected with the same token.
+  void connect(String token) {
+    if (_socket != null && _token == token) {
+      if (!_socket!.connected) {
+        _socket!.connect();
+      }
+      return;
+    }
+
+    if (_socket != null) {
+      disconnect();
+    }
+
+    _token = token;
+
+    _socket = IO.io(
+      socketUrl,
+      IO.OptionBuilder()
+          .setTransports(['websocket'])
+          .setAuth({'token': token})
+          .enableReconnection()
+          .enableAutoConnect()
+          .build(),
+    );
+
+    _socket!.onConnect((_) {
+      _socket!.emit("patient-join");
+      print("✅ Socket connected");
+    });
+
+    _socket!.onConnectError((error) {
+      print("❌ Socket connect error: $error");
+    });
+
+    _socket!.onDisconnect((_) {
+      print("🟥 Socket disconnected");
+    });
+  }
+
+  void on(String event, void Function(Map<String, dynamic>) handler) {
+    if (_socket == null) return;
+
+    wrapper(dynamic data) {
+      if (data is Map) {
+        handler(Map<String, dynamic>.from(data));
+      }
+    }
+
+    _handlers.putIfAbsent(event, () => {})[handler] = wrapper;
+    _socket!.on(event, wrapper);
+  }
+
+  void off(String event, [void Function(Map<String, dynamic>)? handler]) {
+    final registered = _handlers[event];
+    if (_socket == null || registered == null) return;
+
+    if (handler != null) {
+      final wrapper = registered.remove(handler);
+      if (wrapper != null) {
+        _socket!.off(event, wrapper);
+      }
+      return;
+    }
+
+    for (final wrapper in registered.values) {
+      _socket!.off(event, wrapper);
+    }
+
+    _handlers.remove(event);
+  }
+
+  void joinDoctor(String doctorId) {
+    _socket?.emit("joinDoctor", doctorId);
+  }
 
   void connectDoctor({
     required String baseUrl,
@@ -26,235 +105,38 @@ class SocketService {
     required Function(Map<String, dynamic>) onResumed,
     required Function(Map<String, dynamic>) onStopped,
   }) {
-    if (socket != null && socket!.connected) {
-      print("🟢 Doctor socket already connected");
-      return;
-    }
-
-    print("🔵 Trying to connect doctor socket...");
-    print("Doctor ID: $doctorId");
-
-    socket = IO.io(
-      baseUrl,
-      IO.OptionBuilder()
-          .setTransports(['websocket'])
-          .setAuth({
-            'token': token,
-          })
-          .disableAutoConnect()
-          .build(),
-    );
-
-    // =======================================================
-    // CONNECT
-    // =======================================================
-
-    socket!.onConnect((_) {
-      print("🟢 DOCTOR SOCKET CONNECTED!");
-      print("Socket ID: ${socket!.id}");
-
-      // Backend expects doctor ID
-      socket!.emit("joinDoctor", doctorId);
-
-      print("📢 joinDoctor emitted: $doctorId");
-    });
-
-    // =======================================================
-    // CONNECTION ERROR
-    // =======================================================
-
-    socket!.onConnectError((error) {
-      print("❌ DOCTOR SOCKET CONNECTION ERROR: $error");
-    });
-
-    socket!.onError((error) {
-      print("❌ DOCTOR SOCKET ERROR: $error");
-    });
-
-    // =======================================================
-    // QUEUE UPDATED
-    // =======================================================
-
-    socket!.on("queueUpdated", (data) {
-      print("📢 QUEUE UPDATED: $data");
-
-      onQueueUpdate(
-        Map<String, dynamic>.from(data),
-      );
-    });
-
-    // =======================================================
-    // OPD PAUSED
-    // =======================================================
-
-    socket!.on("opdPaused", (data) {
-      print("⏸️ OPD PAUSED: $data");
-
-      onPaused(
-        Map<String, dynamic>.from(data),
-      );
-    });
-
-    // =======================================================
-    // OPD RESUMED
-    // =======================================================
-
-    socket!.on("opdResumed", (data) {
-      print("▶️ OPD RESUMED: $data");
-
-      onResumed(
-        Map<String, dynamic>.from(data),
-      );
-    });
-
-    // =======================================================
-    // OPD STOPPED
-    // =======================================================
-
-    socket!.on("opdStopped", (data) {
-      print("🛑 OPD STOPPED: $data");
-
-      onStopped(
-        Map<String, dynamic>.from(data),
-      );
-    });
-
-    // =======================================================
-    // DISCONNECT
-    // =======================================================
-
-    socket!.onDisconnect((reason) {
-      print("🔴 DOCTOR SOCKET DISCONNECTED: $reason");
-    });
-
-    // =======================================================
-    // START CONNECTION
-    // =======================================================
-
-    socket!.connect();
+    connect(token);
+    joinDoctor(doctorId);
+    on("queueUpdated", onQueueUpdate);
+    on("opdPaused", onPaused);
+    on("opdResumed", onResumed);
+    on("opdStopped", onStopped);
   }
-
-  // =========================================================
-  // PATIENT SOCKET
-  // =========================================================
 
   void connectPatient({
-  required String baseUrl,
-  required String token,
-  required String patientId,
-  required Function(Map<String, dynamic>) onQueueUpdate,
-  required Function(Map<String, dynamic>) onPaused,
-  required Function(Map<String, dynamic>) onResumed,
-  required Function(Map<String, dynamic>) onStopped,
-  required Function(Map<String, dynamic>) onIncomingCall,
-}) {
-  if (socket != null && socket!.connected) {
-    print("🟢 Patient socket already connected");
-    return;
+    required String baseUrl,
+    required String token,
+    required String patientId,
+    required Function(Map<String, dynamic>) onQueueUpdate,
+    required Function(Map<String, dynamic>) onPaused,
+    required Function(Map<String, dynamic>) onResumed,
+    required Function(Map<String, dynamic>) onStopped,
+    required Function(Map<String, dynamic>) onIncomingCall,
+  }) {
+    connect(token);
+    _socket?.emit("patient-join", {"patientId": patientId});
+    on("queueUpdated", onQueueUpdate);
+    on("opdPaused", onPaused);
+    on("opdResumed", onResumed);
+    on("opdStopped", onStopped);
+    on("incoming-call", onIncomingCall);
   }
 
-  print("🔵 Trying to connect patient socket...");
-  print("Patient ID: $patientId");
-
-  socket = IO.io(
-    baseUrl,
-    IO.OptionBuilder()
-        .setTransports(['websocket'])
-        .setAuth({
-          'token': token,
-        })
-        .disableAutoConnect()
-        .build(),
-  );
-
-  socket!.onConnect((_) {
-    print("🟢 PATIENT SOCKET CONNECTED!");
-    print("Socket ID: ${socket!.id}");
-
-    socket!.emit("patient-join", {
-      "patientId": patientId,
-    });
-
-    print("📢 patient-join emitted: $patientId");
-  });
-
-  socket!.onConnectError((error) {
-    print("❌ PATIENT SOCKET CONNECTION ERROR: $error");
-  });
-
-  socket!.onError((error) {
-    print("❌ PATIENT SOCKET ERROR: $error");
-  });
-
-  socket!.on("queueUpdated", (data) {
-    print("📢 PATIENT QUEUE UPDATED: $data");
-
-    onQueueUpdate(
-      Map<String, dynamic>.from(data),
-    );
-  });
-
-  socket!.on("opdPaused", (data) {
-    print("⏸️ PATIENT OPD PAUSED: $data");
-
-    onPaused(
-      Map<String, dynamic>.from(data),
-    );
-  });
-
-  socket!.on("opdResumed", (data) {
-    print("▶️ PATIENT OPD RESUMED: $data");
-
-    onResumed(
-      Map<String, dynamic>.from(data),
-    );
-  });
-
-  
-
-  socket!.on("opdStopped", (data) {
-    print("🛑 PATIENT OPD STOPPED: $data");
-
-    onStopped(
-      Map<String, dynamic>.from(data),
-    );
-  });
-
-  socket!.on("incoming-call", (data) {
-    print("📞 INCOMING CALL RECEIVED!");
-    print("Caller Socket: ${data["callerSocketId"]}");
-    print("Offer: ${data["offer"]}");
-
-    onIncomingCall(
-      Map<String, dynamic>.from(data),
-    );
-  });
-
-  socket!.onDisconnect((reason) {
-    print("🔴 PATIENT SOCKET DISCONNECTED: $reason");
-  });
-
-  socket!.connect();
-}
-
-  // =========================================================
-  // DISCONNECT
-  // =========================================================
-
   void disconnect() {
-    print("🔌 Disconnecting socket...");
-
-    socket?.off("connect");
-    socket?.off("connect_error");
-    socket?.off("queueUpdated");
-    socket?.off("opdPaused");
-    socket?.off("opdResumed");
-    socket?.off("opdStopped");
-    socket?.off("disconnect");
-
-    socket?.disconnect();
-    socket?.dispose();
-
-    socket = null;
+    _handlers.clear();
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
+    _token = null;
   }
 }

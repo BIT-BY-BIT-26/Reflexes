@@ -1,5 +1,4 @@
-
- const mongoose = require("mongoose");
+const mongoose = require("mongoose");
 
 const EmergencyModel = new mongoose.Schema(
   {
@@ -74,6 +73,8 @@ const EmergencyModel = new mongoose.Schema(
         "ARRIVED",
         "PATIENT_PICKED",
         "COMPLETED",
+        // Terminal, like COMPLETED, but reached by the patient calling the
+        // request off rather than by the hospital finishing it.
         "CANCELLED"
       ],
       default: "REQUESTED"
@@ -94,26 +95,28 @@ const EmergencyModel = new mongoose.Schema(
       type: Date,
       default: null
     },
+
     assignedBy: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        default: null
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null
     },
+
+    assignedAt: {
+      type: Date,
+      default: null
+    },
+
     cancelledAt: {
       type: Date,
-      default: null,
+      default: null
     },
 
     cancelledBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      default: null,
-    },
-
-    assignedAt: {
-        type: Date,
-        default: null
-    },
+      default: null
+    }
   },
   {
     timestamps: true

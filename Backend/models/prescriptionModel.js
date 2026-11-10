@@ -19,6 +19,31 @@ const medicineSchema = new mongoose.Schema({
   }
 });
 
+
+
+const secureAttachmentSchema = new mongoose.Schema(
+  {
+    publicId: {
+      type: String,
+      required: true,
+    },
+    resourceType: {
+      type: String,
+      required: true,
+    },
+    format: {
+      type: String,
+      required: true,
+    },
+    originalName: {
+      type: String,
+    },
+  },
+  { _id: false }
+);
+
+
+
 const prescriptionSchema = new mongoose.Schema({
   patientId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -75,8 +100,12 @@ const prescriptionSchema = new mongoose.Schema({
 
   followUpDate: {
     type: Date
-  }
-
+  },
+  
+  secureAttachments: {
+    type: [secureAttachmentSchema],
+    default: [],
+  },
 }, { timestamps: true }); // createdAt + updatedAt auto
 
 module.exports = mongoose.model("Prescription", prescriptionSchema);

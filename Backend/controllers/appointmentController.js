@@ -8,6 +8,7 @@ const PatientHospitalSchema = require("../models/PatientHospitalSchema");
 const patientModel = require("../models/patientModel");
 const { getDoctorOnlineSlots } = require("../services/onlineSlotService");
 const { getUtcDayRange } = require("../utils/utcday");
+const mongoose = require("mongoose");
 
 exports.createAppointment = async (req, res) => {
   const io = req.app.get("io");
@@ -278,6 +279,13 @@ exports.createAppointment = async (req, res) => {
 
       reason
     });
+
+    try {
+      await redisClient.del(`doctor:todayAppointments:${doctorData._id.toString()}`);
+      await redisClient.del(`doctor:dashboard:${doctorData._id.toString()}`);
+    } catch (cacheErr) {
+      console.warn("Redis cache invalidation error:", cacheErr.message);
+    }
 
     // =========================
     // 14. Populate appointment
@@ -642,6 +650,172 @@ exports.confirmAppointment = async (req, res) => {
 };
 
 
+
+
+// exports.confirmAppointment = async (req, res) => {
+//   const io = req.app.get("io");
+
+//   try {
+//     const { id } = req.params;
+
+//     // 1. Validate appointment ID
+//     if (!mongoose.Types.ObjectId.isValid(id)) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Invalid appointment ID",
+//       });
+//     }
+
+//     // 2. Authentication middleware must set req.user
+//     if (!req.user) {
+//       return res.status(401).json({
+//         success: false,
+//         message: "Authentication required",
+//       });
+//     }
+
+//     // 3. Only authorized doctor role can confirm
+//     if (req.user.role !== "doctor") {
+//       return res.status(403).json({
+//         success: false,
+//         message: "You are not allowed to confirm appointments",
+//       });
+//     }
+
+//     // IMPORTANT:
+//     // req.user.doctorId must be the authenticated doctor's profile ID.
+//     // Do not take doctorId from request body/query.
+//     const doctorId = req.user.doctorId;
+
+//     if (!doctorId) {
+//       return res.status(403).json({
+//         success: false,
+//         message: "Doctor profile not found",
+//       });
+//     }
+
+//     // 4. Object-level authorization:
+//     // Fetch only an appointment belonging to this doctor.
+//     const appointment = await appointmentModel.findOne({
+//       _id: id,
+//       doctor: doctorId,
+//     });
+
+//     if (!appointment) {
+//       // Same response for missing and unauthorized appointment
+//       return res.status(404).json({
+//         success: false,
+//         message: "Appointment not found",
+//       });
+//     }
+
+//     // 5. Business rules
+//     if (appointment.appointmentType !== "offline") {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Only offline appointments require confirmation",
+//       });
+//     }
+
+//     if (appointment.status !== "PENDING") {
+//       return res.status(409).json({
+//         success: false,
+//         message: "Appointment is not in pending status",
+//       });
+//     }
+
+//     // 6. Calculate same-day range
+//     const startOfDay = new Date(appointment.date);
+//     startOfDay.setHours(0, 0, 0, 0);
+
+//     const endOfDay = new Date(appointment.date);
+//     endOfDay.setHours(23, 59, 59, 999);
+
+//     // 7. Fetch same doctor's offline appointments for that day
+//     const appointments = await appointmentModel.find({
+//       doctor: doctorId,
+//       date: {
+//         $gte: startOfDay,
+//         $lte: endOfDay,
+//       },
+//       status: {
+//         $in: ["PENDING", "CONFIRMED"],
+//       },
+//       appointmentType: "offline",
+//     }).sort({ createdAt: 1, _id: 1 });
+
+//     const index = appointments.findIndex(
+//       (a) => a._id.toString() === appointment._id.toString(),
+//     );
+
+//     if (index === -1) {
+//       return res.status(409).json({
+//         success: false,
+//         message: "Appointment could not be found in today's queue",
+//       });
+//     }
+
+//     const tokenNumber = index + 1;
+
+//     // 8. Conditional update prevents simple duplicate confirmation
+//     const updatedAppointment = await appointmentModel.findOneAndUpdate(
+//       {
+//         _id: id,
+//         doctor: doctorId,
+//         status: "PENDING",
+//         appointmentType: "offline",
+//       },
+//       {
+//         $set: {
+//           status: "CONFIRMED",
+//           token: tokenNumber,
+//         },
+//       },
+//       {
+//         new: true,
+//         runValidators: true,
+//       },
+//     );
+
+//     if (!updatedAppointment) {
+//       return res.status(409).json({
+//         success: false,
+//         message: "Appointment was already updated. Please refresh.",
+//       });
+//     }
+
+//     // 9. Invalidate cache
+//     await redisClient.del(
+//       `doctor:todayAppointments:${doctorId.toString()}`,
+//     );
+
+//     // 10. Notify patient after successful update
+//     io.to(`patient_${updatedAppointment.patient.toString()}`).emit(
+//       "APPOINTMENT_CONFIRMED",
+//       {
+//         appointmentId: updatedAppointment._id,
+//         token: updatedAppointment.token,
+//         message: "Your appointment is confirmed",
+//       },
+//     );
+
+//     return res.status(200).json({
+//       success: true,
+//       message: "Appointment confirmed successfully",
+//       token: updatedAppointment.token,
+//       appointment: updatedAppointment,
+//     });
+//   } catch (error) {
+//     // Log full error on server; do not return internal details to client
+//     console.error("Confirm Appointment Error:", error);
+
+//     return res.status(500).json({
+//       success: false,
+//       message: "Failed to confirm appointment",
+//     });
+//   }
+// };
+
 exports.cancelAppointment = async (req, res) => {
   const io = req.app.get("io");
 
@@ -726,31 +900,44 @@ exports.getAllAppointmentsForDate = async (req, res) => {
       });
     }
 
-    // Redis cache key
+    const scope = req.query.scope;
+    const queryDate = req.query.date;
+
+    // Redis cache key (only cache default today query)
     const cacheKey = `doctor:todayAppointments:${doctor._id}`;
 
-    // Check Redis first
-    const cachedAppointments = await redisClient.get(cacheKey);
+    if (!scope && !queryDate) {
+      // Check Redis first for default today query
+      const cachedAppointments = await redisClient.get(cacheKey);
 
-    if (cachedAppointments) {
-      console.log("✅ Redis HIT");
+      if (cachedAppointments) {
+        console.log("✅ Redis HIT");
 
-      return res.status(200).json({
-        ...JSON.parse(cachedAppointments),
-        source: "redis",
-      });
+        return res.status(200).json({
+          ...JSON.parse(cachedAppointments),
+          source: "redis",
+        });
+      }
+
+      console.log("❌ Redis MISS");
     }
 
-    console.log("❌ Redis MISS");
-
-    // Today's date range
-    const startOfDay = new Date();
+    // Determine target date range
+    const baseDate = queryDate ? new Date(queryDate) : new Date();
+    const startOfDay = new Date(baseDate);
     startOfDay.setHours(0, 0, 0, 0);
 
-    const endOfDay = new Date();
+    const endOfDay = new Date(baseDate);
     endOfDay.setHours(23, 59, 59, 999);
 
-    // Fetch today's appointments
+    const todayFloor = new Date();
+    todayFloor.setHours(0, 0, 0, 0);
+
+    const dateFilter = scope === "all"
+      ? { $gte: todayFloor }
+      : { $gte: startOfDay, $lte: endOfDay };
+
+    // Fetch appointments
     // COMPLETED appointments will NOT be fetched
     const appointments = await appointmentModel
       .find({
@@ -760,10 +947,7 @@ exports.getAllAppointmentsForDate = async (req, res) => {
         // 🔥 Don't show completed appointments
         status: { $ne: "COMPLETED" },
 
-        date: {
-          $gte: startOfDay,
-          $lte: endOfDay,
-        },
+        date: dateFilter,
       })
       .populate({
         path: "patient",
@@ -907,7 +1091,7 @@ exports.getAppointmentById = async (req, res) => {
 //doc--
 exports.getMyAppointments = async (req, res) => {
   try {
-    const { status,appointmentType } = req.query;
+    const { status, appointmentType, scope, date: queryDate } = req.query;
 
     const doctor = await docterModel.findOne({
       userId: req.user.id,
@@ -920,19 +1104,27 @@ exports.getMyAppointments = async (req, res) => {
       });
     }
 
-    const start = new Date();
+    const baseDate = queryDate ? new Date(queryDate) : new Date();
+    const start = new Date(baseDate);
     start.setHours(0, 0, 0, 0);
 
-    const end = new Date();
+    const end = new Date(baseDate);
     end.setHours(23, 59, 59, 999);
 
     const filter = {
       doctor: doctor._id,
-      date: {
+    };
+
+    if (scope === "all") {
+      const todayFloor = new Date();
+      todayFloor.setHours(0, 0, 0, 0);
+      filter.date = { $gte: todayFloor };
+    } else {
+      filter.date = {
         $gte: start,
         $lte: end,
-      },
-    };
+      };
+    }
 
     if (status) {
       filter.status = status.toUpperCase();

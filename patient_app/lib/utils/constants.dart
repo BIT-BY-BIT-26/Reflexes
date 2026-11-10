@@ -2,6 +2,10 @@ import 'dart:ui';
 
 const baseUrl = "http://localhost:3000/api";
 const socketUrl = "http://localhost:3000";
+
+// MediReach AI voice assistant (separate hosted FastAPI service).
+const voiceAgentBaseUrl = "https://medical-voice-agent.onrender.com";
+
 class AppColors {
   static const Color background = Color(0xFF05070D);
   static const Color card = Color(0xFF101827);
