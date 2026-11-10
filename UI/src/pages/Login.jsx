@@ -9,23 +9,33 @@ import {
   Moon,
 } from "lucide-react";
 import { loginUser } from "../api/backend";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { ROLE } from "../constants/Role";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { loginSuccess } from "../redux/slices/authSlice";
 import { toggleTheme } from "../redux/slices/themeSlice";
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
   const mode = useSelector((state) => state.theme.mode);
 
+  const registeredEmail = location.state?.registeredEmail || "";
+  const justRegistered = location.state?.justRegistered || false;
+
   const [formData, setFormData] = useState({
-    email: "",
+    email: registeredEmail,
     password: "",
   });
+
+  useEffect(() => {
+    if (registeredEmail) {
+      setFormData((prev) => ({ ...prev, email: registeredEmail }));
+    }
+  }, [registeredEmail]);
 
   const [loading, setLoading] = useState(false);
   const handleChange = (e) => {
@@ -56,6 +66,12 @@ const handleSubmit = async (e) => {
         user: data.user,
       })
     );
+    if (data.token) {
+      localStorage.setItem("meditrack_token", data.token);
+    }
+    if (data.user) {
+      localStorage.setItem("meditrack_user", JSON.stringify(data.user));
+    }
     console.log("DATA USER:", data.user);
 
     toast.success("Login Successful 🎉");
@@ -64,6 +80,7 @@ const handleSubmit = async (e) => {
     console.log("ROLE MATCH:", data.role === ROLE.pharmacy);
 
     switch (data.role) {
+      case ROLE.admin:
       case ROLE.hospital_admin:
         navigate("/hospital-dashboard");
         break;
@@ -180,6 +197,15 @@ const handleSubmit = async (e) => {
               <p className="text-gray-500 dark:text-slate-400 text-sm mb-6">
                 Secure, fast and reliable healthcare access.
               </p>
+
+              {justRegistered && (
+                <div className="mb-5 p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs">
+                  <p className="font-bold text-emerald-200">Patient account registered in database!</p>
+                  <p className="text-[11px] mt-0.5 text-emerald-300/90">
+                    Enter your password below to sign in with your <strong>PATIENT</strong> role.
+                  </p>
+                </div>
+              )}
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div>

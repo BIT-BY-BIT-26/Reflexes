@@ -2,6 +2,16 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-background: #05070D;
+  --color-card: #101827;
+  --color-cardHover: #162238;
+  --color-border: #1E293B;
+  --color-primaryBlue: #2563EB;
+  --color-accentBlue: #3B82F6;
+  --color-glowBlue: #60A5FA;
+}
+
 html, body {
   margin: 0;
   padding: 0;

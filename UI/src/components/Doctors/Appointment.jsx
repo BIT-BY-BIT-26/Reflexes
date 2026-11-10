@@ -12,12 +12,12 @@ const statusStyles = {
 }
 
 const Appointment = () => {
-  const { data, isLoading, isError, error, refetch } = useTodaysAppointments()
+  const [scope, setScope] = React.useState('today')
+  const { data, isLoading, isError, error, refetch } = useTodaysAppointments(scope)
   const confirmMutation = useConfirmAppointment()
 
   const doctor = data?.doctor
   const patients = data?.patients ?? []
-
 
   if (isError) {
     // 🐛 DEBUG: full error object, including server response if axios
@@ -35,6 +35,7 @@ const Appointment = () => {
       },
       onSuccess: (res) => {
         console.log('[Appointment] confirm mutation success:', res)
+        refetch()
       },
     })
   }
@@ -44,7 +45,9 @@ const Appointment = () => {
       {/* Header */}
       <div className="flex items-start justify-between mb-6 ">
         <div>
-          <h1 className="text-6xl font-bold text-blue-300">Today's Appointments</h1>
+          <h1 className="text-6xl font-bold text-blue-300">
+            {scope === 'today' ? "Today's Appointments" : "All Scheduled Consultations"}
+          </h1>
           {doctor && (
             <p className="text-2xl text-slate-300 mt-7">
               {doctor.department?.name
@@ -61,11 +64,37 @@ const Appointment = () => {
               <Users className="h-6 w-6 text-violet-400" />
             </div>
             <div>
-              <p className="text-sm text-gray-400">Today's Patients</p>
+              <p className="text-sm text-gray-400">
+                {scope === 'today' ? "Today's Patients" : "Total Scheduled"}
+              </p>
               <h2 className="text-3xl font-bold text-white">{patients.length}</h2>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Scope Selector Tabs */}
+      <div className="flex items-center gap-3 mb-6">
+        <button
+          onClick={() => setScope('today')}
+          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+            scope === 'today'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          Today's Appointments
+        </button>
+        <button
+          onClick={() => setScope('all')}
+          className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
+            scope === 'all'
+              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25'
+              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          All / Upcoming Consultations
+        </button>
       </div>
 
       {/* Loading state */}
@@ -101,7 +130,9 @@ const Appointment = () => {
       {/* Empty state */}
       {!isLoading && !isError && patients.length === 0 && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center">
-          <p className="text-slate-500">No appointments booked for today.</p>
+          <p className="text-slate-500">
+            No appointments booked for {scope === 'today' ? "today" : "scheduled consultations"}.
+          </p>
         </div>
       )}
 

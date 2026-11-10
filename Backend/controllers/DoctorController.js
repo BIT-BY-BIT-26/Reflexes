@@ -711,10 +711,23 @@ const toggleOpd = async (req, res) => {
       });
     }
 
+    // Determine target state if explicitly requested in body (e.g. { opdStarted: true })
+    const hasExplicit = typeof req.body?.opdStarted === "boolean";
+    const targetState = hasExplicit ? req.body.opdStarted : !doctor.opdStarted;
+
+    // If already in target state, return success immediately
+    if (hasExplicit && doctor.opdStarted === targetState) {
+      return res.json({
+        success: true,
+        opdStarted: doctor.opdStarted,
+        opdPaused: doctor.opdPaused
+      });
+    }
+
     // Guard: don't allow toggling OFF while a consultation is CURRENT.
     // This mirrors the same guard stopConsultation already had —
     // otherwise this endpoint bypasses that protection entirely.
-    if (doctor.opdStarted) {
+    if (doctor.opdStarted && !targetState) {
       const { today, tomorrow } = getTodayRange();
       const currentAppointment = await Appointment.findOne({
         doctor: doctor._id,
@@ -731,7 +744,7 @@ const toggleOpd = async (req, res) => {
       }
     }
 
-    doctor.opdStarted = !doctor.opdStarted;
+    doctor.opdStarted = targetState;
     if (!doctor.opdStarted) {
       doctor.opdPaused = false; // reset pause state when OPD turns off
     }

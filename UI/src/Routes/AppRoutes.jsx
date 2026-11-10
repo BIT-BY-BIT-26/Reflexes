@@ -35,6 +35,21 @@ import PatientHistory from '../features/doctor/PatientHistory'
 import SharedMedicalData from '../features/doctor/SharedMedicalData'
 import VideoCallPage from '../features/doctor/VideoCallPage'
 import DoctorLayout from '../features/doctor/layout/DoctorLayout'
+import PatientSignup from '../pages/Auth/PatientSignup'
+import PatientLayout from '../features/patient/components/layout/Layout'
+import HomePage from '../features/patient/pages/HomePage'
+import HospitalsPage from '../features/patient/pages/HospitalsPage'
+import HospitalDetailPage from '../features/patient/pages/HospitalDetailPage'
+import DepartmentsPage from '../features/patient/pages/DepartmentsPage'
+import DoctorsPage from '../features/patient/pages/DoctorsPage'
+import AppointmentsPage from '../features/patient/pages/AppointmentsPage'
+import QueuePage from '../features/patient/pages/QueuePage'
+import EmergencyPage from '../features/patient/pages/EmergencyPage'
+import PharmacyPage from '../features/patient/pages/PharmacyPage'
+import PharmacyDetailPage from '../features/patient/pages/PharmacyDetailPage'
+import ReportsPage from '../features/patient/pages/ReportsPage'
+import VoiceAssistantPage from '../features/patient/pages/VoiceAssistantPage'
+import ProfilePage from '../features/patient/pages/ProfilePage'
 
 
 const AppRoutes = () => {
@@ -46,6 +61,7 @@ const AppRoutes = () => {
           </PublicRoute>
         } />
         <Route path='/signup' element={<SelectRole />} />
+        <Route path='/signup/patient' element={<PatientSignup />} />
         <Route path='/signup/hospital' element={<HospitalSignup />} />
         <Route
           path="/login"
@@ -127,6 +143,29 @@ const AppRoutes = () => {
           path="add-medicine"
           element={<AddMedicine />}
         />
+      </Route>
+
+      <Route
+        path="/patient-dashboard"
+        element={
+          <ProtectedRoutes allowedRoles={[ROLE.patient]}>
+            <PatientLayout />
+          </ProtectedRoutes>
+        }
+      >
+        <Route index element={<HomePage />} />
+        <Route path="hospitals" element={<HospitalsPage />} />
+        <Route path="hospitals/:id" element={<HospitalDetailPage />} />
+        <Route path="hospitals/:hospitalId/departments" element={<DepartmentsPage />} />
+        <Route path="hospitals/:hospitalId/departments/:deptId/doctors" element={<DoctorsPage />} />
+        <Route path="appointments" element={<AppointmentsPage />} />
+        <Route path="queue" element={<QueuePage />} />
+        <Route path="emergency" element={<EmergencyPage />} />
+        <Route path="pharmacy" element={<PharmacyPage />} />
+        <Route path="pharmacy/:id" element={<PharmacyDetailPage />} />
+        <Route path="reports" element={<ReportsPage />} />
+        <Route path="assistant" element={<VoiceAssistantPage />} />
+        <Route path="profile" element={<ProfilePage />} />
       </Route>
 
       <Route

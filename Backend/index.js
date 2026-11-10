@@ -27,6 +27,7 @@ const startMedicineExpiryCron = require("./cron/MedicineExpiryCron.js");
 const emergencyRoute = require("./routes/emergencyRoute.js");
 const referralRoute = require("./routes/referral.js");
 const doctorAnalyticsRouter = require("./routes/doctorAnalytics.js");
+const listEndpoints = require('express-list-endpoints');
 const app = express();
 app.use(express.json());
 app.use(cors());
@@ -76,6 +77,23 @@ app.use("/api/emergency", emergencyRoute)
 app.use("/api/referral", referralRoute)
 app.use("/api/doctor-analytics", doctorAnalyticsRouter);
 
-server.listen(process.env.PORT, () => {
-  console.log(`Listening to port ${process.env.PORT}`);
+
+function inspectRoutes(stack, prefix = "") {
+  for (const layer of stack || []) {
+    if (layer.route) {
+      const path = layer.route.path;
+      const methods = Object.keys(layer.route.methods)
+        .map((method) => method.toUpperCase());
+
+      console.log(`${methods.join(", ")} ${prefix}${path}`);
+    } else if (layer.name === "router" && layer.handle?.stack) {
+      inspectRoutes(layer.handle.stack, prefix);
+    }
+  }
+}
+
+server.listen(process.env.PORT || 3000, () => {
+  console.log(`Listening to port ${process.env.PORT || 3000}`);
+  console.log("\nRegistered routes:");
+  inspectRoutes(app.router?.stack);
 });

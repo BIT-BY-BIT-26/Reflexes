@@ -1,155 +1,26 @@
-// import React, { useState } from "react";
-// import {
-//   startOPD,
-//   startConsultation,
-//   stopConsultation,
-//   pauseConsultation,
-//   resumeConsultation
-// } from "../../api/backend";
-
-// const OPDControls = ({
-//   opdStarted,
-//   opdPaused,
-//   currentAppointment,
-//   setOpdStarted,
-//   setOpdPaused,
-//   setCurrentAppointment,
-//   refreshQueue // parent se aaya function jo queue list refetch kare
-// }) => {
-//   const [loading, setLoading] = useState(false);
-
-//   const handleOPDToggle = async () => {
-//     try {
-//       setLoading(true);
-//       if (!opdStarted) {
-//         // Start OPD
-//         await startOPD();
-//         setOpdStarted(true);
-//       } else {
-//         // Stop OPD — poora session end karo
-//         await stopConsultation();
-//         setOpdStarted(false);
-//         setOpdPaused(false);
-//         setCurrentAppointment(null);
-//       }
-//     } catch (error) {
-//       console.error(error);
-//       alert(error.response?.data?.message || "OPD toggle failed");
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const handleStartConsultation = async () => {
-//     try {
-//       setLoading(true);
-//       const res = await startConsultation();
-//       setCurrentAppointment(res.data.currentAppointment);
-//       setOpdPaused(false);
-//       refreshQueue?.(); // queue se yeh patient hat jaayega
-//     } catch (error) {
-//       console.error(error);
-//       alert(error.response?.data?.message || "No patients in queue");
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const handlePauseConsultation = async () => {
-//     try {
-//       setLoading(true);
-//       await pauseConsultation();
-//       setOpdPaused(true);
-//     } catch (error) {
-//       console.error(error);
-//       alert(error.response?.data?.message || "Pause failed");
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   const handleResumeConsultation = async () => {
-//     try {
-//       setLoading(true);
-//       await resumeConsultation();
-//       setOpdPaused(false);
-//     } catch (error) {
-//       console.error(error);
-//       alert(error.response?.data?.message || "Resume failed");
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   return (
-//     <div className="flex gap-4 p-4 bg-white dark:bg-slate-900 rounded-xl shadow flex-wrap">
-
-//       {/* Start / Stop OPD — hamesha visible */}
-//       <button
-//         onClick={handleOPDToggle}
-//         disabled={loading}
-//         className={`px-6 py-3 rounded-lg text-white font-medium ${
-//           opdStarted ? "bg-red-600 hover:bg-red-700" : "bg-blue-600 hover:bg-blue-700"
-//         }`}
-//       >
-//         {opdStarted ? "Stop OPD" : "Start OPD"}
-//       </button>
-
-//       {/* Start Consultation — sirf jab koi current patient nahi hai */}
-//       {opdStarted && !opdPaused && !currentAppointment && (
-//         <button
-//           onClick={handleStartConsultation}
-//           disabled={loading}
-//           className="px-6 py-3 rounded-lg bg-green-600 text-white disabled:bg-gray-400"
-//         >
-//           Start Consultation
-//         </button>
-//       )}
-
-//       {/* Pause — sirf jab consultation chal rahi ho */}
-//       {opdStarted && !opdPaused && currentAppointment && (
-//         <button
-//           onClick={handlePauseConsultation}
-//           disabled={loading}
-//           className="px-6 py-3 rounded-lg bg-yellow-500 text-white disabled:bg-gray-400"
-//         >
-//           Pause Consultation
-//         </button>
-//       )}
-
-//       {/* Resume — sirf jab paused ho */}
-//       {opdStarted && opdPaused && (
-//         <button
-//           onClick={handleResumeConsultation}
-//           disabled={loading}
-//           className="px-6 py-3 rounded-lg bg-green-600 text-white disabled:bg-gray-400"
-//         >
-//           Resume Consultation
-//         </button>
-//       )}
-//     </div>
-//   );
-// };
-
-// export default OPDControls;
-
-
-
 import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { pauseConsultation, resumeConsultation, startConsultation, startOPD, stopConsultation } from "../../api/backend";
-import { resetOpd, setCurrentAppointment, setOpdPaused, setOpdStarted } from "../../redux/slices/opdSlice";
+import {
+  pauseConsultation,
+  resumeConsultation,
+  startConsultation,
+  startOPD,
+  stopConsultation,
+} from "../../api/backend";
+import {
+  resetOpd,
+  setCurrentAppointment,
+  setOpdPaused,
+  setOpdStarted,
+} from "../../redux/slices/opdSlice";
 
 const OPDControls = ({ refreshQueue }) => {
   const [loading, setLoading] = useState(false);
-
   const dispatch = useDispatch();
 
-  const {
-    opdStarted,
-    opdPaused,
-    currentAppointment,
-  } = useSelector((state) => state.opd);
+  const { opdStarted, opdPaused, currentAppointment } = useSelector(
+    (state) => state.opd
+  );
 
   // =========================
   // START / STOP OPD
@@ -159,26 +30,22 @@ const OPDControls = ({ refreshQueue }) => {
       setLoading(true);
 
       if (!opdStarted) {
-        // START OPD
-        await startOPD();
+        // Explicitly start OPD
+        await startOPD({ opdStarted: true });
 
         dispatch(setOpdStarted(true));
         dispatch(setOpdPaused(false));
-
+        refreshQueue?.();
       } else {
-        // STOP OPD
+        // Stop OPD (stops consultation session and clears queue)
         await stopConsultation();
 
         dispatch(resetOpd());
+        refreshQueue?.();
       }
-
     } catch (error) {
-      console.error(error);
-
-      alert(
-        error.response?.data?.message ||
-        "OPD toggle failed"
-      );
+      console.error("[OPDControls] Toggle failed:", error);
+      alert(error.response?.data?.message || "OPD toggle failed");
     } finally {
       setLoading(false);
     }
@@ -190,26 +57,21 @@ const OPDControls = ({ refreshQueue }) => {
   const handleStartConsultation = async () => {
     try {
       setLoading(true);
-
       const res = await startConsultation();
 
-      dispatch(
-        setCurrentAppointment(
-          res.data.currentAppointment
-        )
-      );
-
+      dispatch(setCurrentAppointment(res.data.currentAppointment));
       dispatch(setOpdPaused(false));
-
       refreshQueue?.();
-
     } catch (error) {
-      console.error(error);
-
-      alert(
-        error.response?.data?.message ||
-        "No patients in queue"
-      );
+      // If consultation is already running, gracefully adopt the active appointment
+      if (error.response?.data?.currentAppointment) {
+        dispatch(setCurrentAppointment(error.response.data.currentAppointment));
+        dispatch(setOpdStarted(true));
+        refreshQueue?.();
+      } else {
+        console.error(error);
+        alert(error.response?.data?.message || "No patients in queue");
+      }
     } finally {
       setLoading(false);
     }
@@ -221,18 +83,11 @@ const OPDControls = ({ refreshQueue }) => {
   const handlePauseConsultation = async () => {
     try {
       setLoading(true);
-
       await pauseConsultation();
-
       dispatch(setOpdPaused(true));
-
     } catch (error) {
       console.error(error);
-
-      alert(
-        error.response?.data?.message ||
-        "Pause failed"
-      );
+      alert(error.response?.data?.message || "Pause failed");
     } finally {
       setLoading(false);
     }
@@ -244,79 +99,82 @@ const OPDControls = ({ refreshQueue }) => {
   const handleResumeConsultation = async () => {
     try {
       setLoading(true);
-
       await resumeConsultation();
-
       dispatch(setOpdPaused(false));
-
     } catch (error) {
       console.error(error);
-
-      alert(
-        error.response?.data?.message ||
-        "Resume failed"
-      );
+      alert(error.response?.data?.message || "Resume failed");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex gap-4 p-4 bg-white dark:bg-slate-900 rounded-xl shadow flex-wrap">
-
-      {/* START / STOP OPD */}
+    <div className="flex gap-4 p-4 bg-white dark:bg-slate-900 rounded-xl shadow flex-wrap items-center">
+      {/* START / STOP OPD BUTTON */}
       <button
         onClick={handleOPDToggle}
         disabled={loading}
-        className={`px-6 py-3 rounded-lg text-white font-medium ${
+        className={`px-6 py-3 rounded-lg text-white font-medium transition-all ${
           opdStarted
             ? "bg-red-600 hover:bg-red-700"
             : "bg-blue-600 hover:bg-blue-700"
         }`}
       >
-        {opdStarted
-          ? "Stop OPD"
-          : "Start OPD"}
+        {opdStarted ? "Stop OPD" : "Start OPD"}
       </button>
 
-      {/* START CONSULTATION */}
-      {opdStarted &&
-        !opdPaused &&
-        !currentAppointment && (
-          <button
-            onClick={handleStartConsultation}
-            disabled={loading}
-            className="px-6 py-3 rounded-lg bg-green-600 text-white disabled:bg-gray-400"
-          >
-            Start Consultation
-          </button>
-        )}
+      {/* START CONSULTATION — only when OPD started, not paused, and no current patient */}
+      {opdStarted && !opdPaused && !currentAppointment && (
+        <button
+          onClick={handleStartConsultation}
+          disabled={loading}
+          className="px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-all disabled:bg-gray-400"
+        >
+          Start Consultation
+        </button>
+      )}
 
-      {/* PAUSE */}
-      {opdStarted &&
-        !opdPaused &&
-        currentAppointment && (
-          <button
-            onClick={handlePauseConsultation}
-            disabled={loading}
-            className="px-6 py-3 rounded-lg bg-yellow-500 text-white disabled:bg-gray-400"
-          >
-            Pause Consultation
-          </button>
-        )}
+      {/* PAUSE CONSULTATION */}
+      {opdStarted && !opdPaused && currentAppointment && (
+        <button
+          onClick={handlePauseConsultation}
+          disabled={loading}
+          className="px-6 py-3 rounded-lg bg-yellow-500 hover:bg-yellow-600 text-white font-medium transition-all disabled:bg-gray-400"
+        >
+          Pause Consultation
+        </button>
+      )}
 
-      {/* RESUME */}
-      {opdStarted &&
-        opdPaused && (
-          <button
-            onClick={handleResumeConsultation}
-            disabled={loading}
-            className="px-6 py-3 rounded-lg bg-green-600 text-white disabled:bg-gray-400"
-          >
-            Resume Consultation
-          </button>
-        )}
+      {/* RESUME CONSULTATION */}
+      {opdStarted && opdPaused && (
+        <button
+          onClick={handleResumeConsultation}
+          disabled={loading}
+          className="px-6 py-3 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-all disabled:bg-gray-400"
+        >
+          Resume Consultation
+        </button>
+      )}
 
+      {/* Status indicator indicator pill */}
+      <div className="ml-auto flex items-center gap-2">
+        <span
+          className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
+            opdStarted
+              ? opdPaused
+                ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+              : "bg-slate-800 text-slate-400 border-slate-700"
+          }`}
+        >
+          {opdStarted
+            ? opdPaused
+              ? "OPD Paused"
+              : "OPD Running"
+            : "OPD Offline"}
+        </span>
+      </div>
     </div>
   );
 };

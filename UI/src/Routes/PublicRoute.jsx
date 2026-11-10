@@ -13,6 +13,8 @@ const PublicRoute = ({ children }) => {
         return <Navigate to="/platform-dashboard" replace />;
       case ROLE.doctor:
         return <Navigate to="/doctor-dashboard" replace />
+      case ROLE.patient:
+        return <Navigate to="/patient-dashboard" replace />
       case ROLE.pharmacy:
         return <Navigate to="/pharmacy-dashboard" replace />
       default:

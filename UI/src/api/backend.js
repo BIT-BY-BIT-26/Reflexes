@@ -104,8 +104,8 @@ export const submitProfile = (data) =>
 export const profileCompleted = (data) =>
   api.post("/departments", data);
 
-export const todaysAppointment = ()=>
-  api.get('/appointments/today')
+export const todaysAppointment = (params = {}) =>
+  api.get('/appointments/today', { params });
 
 export const confirmAppointment = (appointmentId) =>
   api.patch(`/appointments/${appointmentId}/confirm`);
@@ -118,7 +118,8 @@ export const getConfirmedAppointments = ()=>
       appointmentType:"offline"
     }
   })
-export const startOPD = () => api.patch("/doctors/toggle-opd");
+export const startOPD = (data = { opdStarted: true }) =>
+  api.patch("/doctors/toggle-opd", data);
 
 // ⭐ id ko real param banao (backend ignore karta hai but URL structure follow karo)
 export const startConsultation = () =>
