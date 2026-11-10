@@ -1,7 +1,7 @@
 const express = require("express");
 const auth = require("../middleware/auth");
 const authorize = require("../middleware/authorize");
-const { createEmergency } = require("../controllers/patientController");
+const { createEmergency, getEmergencyById, cancelEmergency } = require("../controllers/patientController");
 const { updateEmergencyStatus,seeRequestedEmergencyAmbulance } = require("../controllers/hospitalController");
 
 const emergencyRoute = express.Router();
@@ -22,5 +22,21 @@ emergencyRoute.get(
   auth,
   seeRequestedEmergencyAmbulance
 );
+
+emergencyRoute.get(
+  "/:emergencyId",
+  auth,
+  authorize("PATIENT"),
+  getEmergencyById
+);
+
+
+emergencyRoute.patch(
+  "/:emergencyId/cancel",
+  auth,
+  authorize("PATIENT"),
+  cancelEmergency
+);
+
 
 module.exports=emergencyRoute;
